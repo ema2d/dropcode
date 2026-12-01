@@ -12,6 +12,8 @@ import java.util.UUID;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
+import com.dropcode.backend.security.AbuseProperties;
+import com.dropcode.backend.security.HumanCheck;
 import com.dropcode.backend.share.ShareDtos.CompleteShareResponse;
 import com.dropcode.backend.share.ShareDtos.CreateShareRequest;
 import com.dropcode.backend.share.ShareDtos.CreateShareResponse;
@@ -42,14 +44,16 @@ class ShareService {
     private final CodeGenerator codes;
     private final PasswordEncoder authTokenEncoder;
     private final Clock clock;
+    private final AbuseProperties abuse;
 
     ShareService(ShareRepository repository, StorageService storage, CodeGenerator codes,
-            PasswordEncoder authTokenEncoder, Clock clock) {
+            PasswordEncoder authTokenEncoder, Clock clock, AbuseProperties abuse) {
         this.repository = repository;
         this.storage = storage;
         this.codes = codes;
         this.authTokenEncoder = authTokenEncoder;
         this.clock = clock;
+        this.abuse = abuse;
     }
 
     CreateShareResponse create(CreateShareRequest request) {
@@ -108,12 +112,21 @@ class ShareService {
         return new ShareInfoResponse(share.passwordProtected(), share.size(), share.expiresAt(), share.salt());
     }
 
-    DownloadResponse download(String rawCode, DownloadRequest request) {
+    /**
+     * @param human the request's Turnstile proof, needed only once this file has had
+     *              {@code shareFailuresBeforeCaptcha} wrong passwords (from any IPs)
+     */
+    DownloadResponse download(String rawCode, DownloadRequest request, HumanCheck human) {
         Share share = findReady(rawCode);
 
         if (share.passwordProtected()) {
+            // Guessing spread over many IPs: the file is never locked, but bots stop here
+            if (share.failedAttempts() >= abuse.shareFailuresBeforeCaptcha() && !human.passed()) {
+                throw ShareErrors.captchaRequired();
+            }
             String token = request == null ? null : request.authToken();
             if (token == null || !authTokenEncoder.matches(token, share.authHash())) {
+                repository.recordFailedAttempt(share.code());
                 throw ShareErrors.unauthorized();
             }
         }

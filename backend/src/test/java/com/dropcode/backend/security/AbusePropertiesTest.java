@@ -20,6 +20,7 @@ class AbusePropertiesTest {
         AbuseProperties props = bind(Map.of());
 
         assertThat(props.wrongPasswordsPer15Minutes()).isEqualTo(5);
+        assertThat(props.shareFailuresBeforeCaptcha()).isEqualTo(100);
         assertThat(props.createsPerHour()).isEqualTo(10);
         assertThat(props.lookupsPerMinute()).isEqualTo(10);
         assertThat(props.lookupsPerHour()).isEqualTo(50);

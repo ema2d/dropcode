@@ -44,13 +44,18 @@ public class AbuseGuard {
         enforce("rl:lookup:h:" + ip, HOUR, props.lookupsPerHour());
     }
 
+    /** The request's Turnstile token, verified lazily and at most once. */
+    public HumanCheck humanCheck(String ip, String turnstileToken) {
+        return HumanCheck.of(turnstile, turnstileToken, ip);
+    }
+
     /** Requires a valid Turnstile token once this IP has tried too many unknown codes. */
-    public void checkCaptcha(String ip, String turnstileToken) {
+    public void checkCaptcha(String ip, HumanCheck human) {
         String key = badCodesKey(ip);
         if (limiter.count(key) < props.badCodesBeforeCaptcha()) {
             return;
         }
-        if (!turnstile.verify(turnstileToken, ip)) {
+        if (!human.passed()) {
             throw Problems.of(HttpStatus.FORBIDDEN, "CAPTCHA_REQUIRED", "Verification required",
                     "Too many unknown codes. Complete the verification and try again.");
         }

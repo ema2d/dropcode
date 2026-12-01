@@ -34,6 +34,8 @@ class ShareRepository {
             RedisScript.of(new ClassPathResource("scripts/share-mark-ready.lua"), Long.class);
     private static final RedisScript<Long> REMOVE_IF_DUE =
             RedisScript.of(new ClassPathResource("scripts/expiry-index-remove.lua"), Long.class);
+    private static final RedisScript<Long> RECORD_FAILURE =
+            RedisScript.of(new ClassPathResource("scripts/share-record-failure.lua"), Long.class);
     private static final RedisScript<Long> CONSUME_DOWNLOAD =
             RedisScript.of(new ClassPathResource("scripts/share-consume-download.lua"), Long.class);
 
@@ -108,6 +110,17 @@ class ShareRepository {
         Long removed = redis.execute(REMOVE_IF_DUE, List.of(EXPIRY_INDEX), objectKey,
                 String.valueOf(now.toEpochMilli()));
         return removed != null && removed == 1L;
+    }
+
+    /**
+     * Counts one wrong password on this file (from any IP). Never creates the key, so an
+     * expired or used-up share is not brought back without a TTL.
+     *
+     * @return wrong attempts so far, or 0 if the share no longer exists
+     */
+    long recordFailedAttempt(String code) {
+        Long count = redis.execute(RECORD_FAILURE, List.of(key(code)));
+        return count == null ? 0 : count;
     }
 
     void delete(String code) {
