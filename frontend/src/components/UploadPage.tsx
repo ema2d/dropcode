@@ -1,18 +1,14 @@
-import { useEffect, useRef, useState, type DragEvent } from 'react'
+import { useEffect, useId, useRef, useState, type DragEvent } from 'react'
 import { useI18n } from '../i18n/I18nProvider'
 import type { Key } from '../i18n/strings'
 import { api, uploadToStorage, type CompleteShareResponse } from '../lib/api'
 import { toBase64 } from '../lib/base64'
-import {
-  ENCRYPTION_OVERHEAD,
-  deriveFromPassword,
-  encryptBytes,
-  encryptMeta,
-  generateFileKey,
-  randomSalt,
-} from '../lib/crypto'
-import { MAX_FILE_BYTES, formatBytes, formatDateTime } from '../lib/format'
-import { QrCode } from './QrCode'
+import { ENCRYPTION_OVERHEAD, deriveFromPassword, encryptBytes, encryptMeta, generateFileKey, randomSalt } from '../lib/crypto'
+import { MAX_FILE_BYTES, formatBytes } from '../lib/format'
+import { ClockIcon, CloseIcon, EyeIcon, EyeOffIcon, FileIcon, LockIcon, RepeatIcon, UnlockIcon } from './icons'
+import { DropArt } from './illustrations'
+import { ShareTicket } from './ShareTicket'
+import { Alert, PrimaryButton } from './ui'
 import { useCaptcha } from './useCaptcha'
 
 const DOWNLOAD_OPTIONS = [1, 3, 5, 10] as const
@@ -28,17 +24,24 @@ type Phase =
   | { kind: 'working'; step: 'encrypting' | 'uploading' | 'finishing'; progress: number }
   | { kind: 'done'; result: CompleteShareResponse }
 
+const chip =
+  'flex h-10 items-center gap-1.5 rounded-full border border-line bg-card ps-3 pe-2 text-sm text-ink hover:border-ink focus-within:border-ink'
+
 export function UploadPage({ sharedFile }: { sharedFile: File | null }) {
   const { t, locale, errorText } = useI18n()
   const { withCaptcha, captchaElement } = useCaptcha()
   const [file, setFile] = useState<File | null>(null)
   const [downloads, setDownloads] = useState<number>(1)
   const [expiry, setExpiry] = useState('24h')
+  const [usePassword, setUsePassword] = useState(false)
   const [password, setPassword] = useState('')
+  const [showPassword, setShowPassword] = useState(false)
   const [phase, setPhase] = useState<Phase>({ kind: 'pick' })
   const [error, setError] = useState<string>()
   const [dragging, setDragging] = useState(false)
   const fileInput = useRef<HTMLInputElement>(null)
+  const passwordId = useId()
+  const number = (n: number) => new Intl.NumberFormat(locale).format(n)
 
   useEffect(() => {
     if (sharedFile) choose(sharedFile)
@@ -63,8 +66,8 @@ export function UploadPage({ sharedFile }: { sharedFile: File | null }) {
     if (!file) return
     setError(undefined)
     try {
-      setPhase({ kind: 'working', step: 'encrypting', progress: 0 })
-      const isProtected = password.length > 0
+      setPhase({ kind: 'working', step: 'encrypting', progress: 0.05 })
+      const isProtected = usePassword && password.length > 0
       let key: CryptoKey
       let keyFields: { authToken?: string; salt?: string; fileKey?: string }
       if (isProtected) {
@@ -89,12 +92,12 @@ export function UploadPage({ sharedFile }: { sharedFile: File | null }) {
         ...keyFields,
       })
 
-      setPhase({ kind: 'working', step: 'uploading', progress: 0 })
-      await uploadToStorage(created.upload, encrypted, (progress) =>
-        setPhase({ kind: 'working', step: 'uploading', progress }),
+      setPhase({ kind: 'working', step: 'uploading', progress: 0.1 })
+      await uploadToStorage(created.upload, encrypted, (p) =>
+        setPhase({ kind: 'working', step: 'uploading', progress: 0.1 + p * 0.85 }),
       )
 
-      setPhase({ kind: 'working', step: 'finishing', progress: 1 })
+      setPhase({ kind: 'working', step: 'finishing', progress: 0.97 })
       const result = await withCaptcha((token) => api.complete(created.code, token))
       setPhase({ kind: 'done', result })
     } catch (e) {
@@ -106,147 +109,137 @@ export function UploadPage({ sharedFile }: { sharedFile: File | null }) {
   function reset() {
     setFile(null)
     setPassword('')
+    setUsePassword(false)
     setError(undefined)
     setPhase({ kind: 'pick' })
   }
 
-  if (phase.kind === 'done') return <ShareResult result={phase.result} onReset={reset} />
+  if (phase.kind === 'done') return <ShareTicket result={phase.result} onReset={reset} />
 
   const working = phase.kind === 'working'
 
   return (
-    <section className="space-y-5">
-      <button
-        type="button"
-        onClick={() => fileInput.current?.click()}
-        onDragOver={(e) => {
-          e.preventDefault()
-          setDragging(true)
-        }}
-        onDragLeave={() => setDragging(false)}
-        onDrop={onDrop}
-        disabled={working}
-        className={`flex w-full flex-col items-center gap-2 rounded-2xl border-2 border-dashed p-8 text-center transition ${
-          dragging ? 'border-sky-400 bg-sky-950/40' : 'border-slate-700 hover:border-slate-500'
-        }`}
-      >
-        {file ? (
-          <>
-            <span className="max-w-full truncate font-medium" dir="auto">{file.name}</span>
-            <span className="text-sm text-slate-400">{formatBytes(file.size, locale)} · {t('change')}</span>
-          </>
-        ) : (
-          <>
-            <span className="text-4xl" aria-hidden>⬆</span>
-            <span className="font-medium">{t('dropTitle')}</span>
-            <span className="text-sm text-slate-400">{t('dropHint')}</span>
-          </>
-        )}
-      </button>
-      <input
-        ref={fileInput}
-        type="file"
-        className="hidden"
-        data-testid="file-input"
-        onChange={(e) => choose(e.target.files?.[0])}
-      />
-
-      <details className="rounded-xl bg-slate-900 p-4">
-        <summary className="cursor-pointer select-none font-medium">{t('advanced')}</summary>
-        <div className="mt-4 grid gap-4 sm:grid-cols-2">
-          <label className="flex flex-col gap-1 text-sm">
-            {t('downloads')}
-            <select
-              value={downloads}
-              onChange={(e) => setDownloads(Number(e.target.value))}
-              className="rounded-lg bg-slate-800 p-2"
-            >
-              {DOWNLOAD_OPTIONS.map((n) => (
-                <option key={n} value={n}>{new Intl.NumberFormat(locale).format(n)}</option>
-              ))}
-            </select>
-          </label>
-          <label className="flex flex-col gap-1 text-sm">
-            {t('expiry')}
-            <select value={expiry} onChange={(e) => setExpiry(e.target.value)} className="rounded-lg bg-slate-800 p-2">
-              {EXPIRY_OPTIONS.map((o) => (
-                <option key={o.value} value={o.value}>{t(o.label)}</option>
-              ))}
-            </select>
-          </label>
-          <label className="flex flex-col gap-1 text-sm sm:col-span-2">
-            {t('password')}
-            <input
-              type="password"
-              value={password}
-              autoComplete="new-password"
-              onChange={(e) => setPassword(e.target.value)}
-              className="rounded-lg bg-slate-800 p-2"
-            />
-            <span className="text-xs text-slate-400">{t('passwordHint')}</span>
-          </label>
+    <section className="animate-rise space-y-4">
+      {file ? (
+        <div className="flex items-center gap-3 rounded-3xl border border-line bg-card p-3 pe-2">
+          <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-accent-soft text-ink">
+            <FileIcon size={22} />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block truncate font-medium" dir="auto">{file.name}</span>
+            <span className="block text-sm text-muted"><bdi dir="ltr">{formatBytes(file.size, locale)}</bdi></span>
+          </span>
+          <button
+            type="button"
+            onClick={() => setFile(null)}
+            disabled={working}
+            aria-label={t('removeFile')}
+            className="grid size-10 shrink-0 place-items-center rounded-full text-muted hover:bg-sunk hover:text-ink"
+          >
+            <CloseIcon size={18} />
+          </button>
         </div>
-      </details>
+      ) : (
+        <button
+          type="button"
+          onClick={() => fileInput.current?.click()}
+          onDragOver={(e) => {
+            e.preventDefault()
+            setDragging(true)
+          }}
+          onDragLeave={() => setDragging(false)}
+          onDrop={onDrop}
+          className={`flex w-full flex-col items-center gap-2 rounded-3xl border-[1.5px] border-dashed px-6 pb-8 pt-7 text-center ${
+            dragging ? 'border-accent bg-accent-soft/60' : 'border-dash bg-card hover:border-ink'
+          }`}
+        >
+          <DropArt active={dragging} />
+          <span className="mt-1 text-[1.05rem] font-bold">{t('dropTitle')}</span>
+          <span className="text-sm text-muted">{t('dropHint')}</span>
+        </button>
+      )}
+      <input ref={fileInput} type="file" className="hidden" data-testid="file-input" onChange={(e) => choose(e.target.files?.[0])} />
 
-      {!password && <p className="text-xs text-slate-400">{t('noPasswordNote')}</p>}
+      <div className="flex flex-wrap gap-2">
+        <label className={chip}>
+          <RepeatIcon size={16} className="text-muted" />
+          <select
+            aria-label={t('downloads')}
+            value={downloads}
+            disabled={working}
+            onChange={(e) => setDownloads(Number(e.target.value))}
+            className="cursor-pointer appearance-none bg-transparent pe-1 outline-none"
+          >
+            {DOWNLOAD_OPTIONS.map((n) => (
+              <option key={n} value={n}>
+                {n === 1 ? t('downloadsOne') : t('downloadsOption').replace('{n}', number(n))}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className={chip}>
+          <ClockIcon size={16} className="text-muted" />
+          <select
+            aria-label={t('expiry')}
+            value={expiry}
+            disabled={working}
+            onChange={(e) => setExpiry(e.target.value)}
+            className="cursor-pointer appearance-none bg-transparent pe-1 outline-none"
+          >
+            {EXPIRY_OPTIONS.map((o) => (
+              <option key={o.value} value={o.value}>{t(o.label)}</option>
+            ))}
+          </select>
+        </label>
+        <button
+          type="button"
+          aria-pressed={usePassword}
+          aria-label={t('passwordToggle')}
+          disabled={working}
+          onClick={() => setUsePassword((v) => !v)}
+          className={`${chip} pe-3 ${usePassword ? 'border-ink bg-ink text-paper hover:border-ink' : ''}`}
+        >
+          {usePassword ? <LockIcon size={16} /> : <UnlockIcon size={16} className="text-muted" />}
+          {usePassword ? t('passwordOn') : t('passwordOff')}
+        </button>
+      </div>
 
-      {working && (
-        <div className="space-y-2" aria-live="polite">
-          <p className="text-sm text-slate-300">{t(phase.step)}</p>
-          <div className="h-2 overflow-hidden rounded-full bg-slate-800">
-            <div className="h-full bg-sky-400 transition-all" style={{ width: `${Math.round(phase.progress * 100)}%` }} />
-          </div>
+      {usePassword && (
+        <div className="animate-rise relative">
+          <label htmlFor={passwordId} className="sr-only">{t('password')}</label>
+          <input
+            id={passwordId}
+            type={showPassword ? 'text' : 'password'}
+            value={password}
+            autoFocus
+            autoComplete="new-password"
+            placeholder={t('password')}
+            disabled={working}
+            onChange={(e) => setPassword(e.target.value)}
+            className="h-12 w-full rounded-2xl border border-field bg-card pe-12 ps-4 outline-none placeholder:text-muted focus:border-ink"
+          />
+          <button
+            type="button"
+            onClick={() => setShowPassword((v) => !v)}
+            aria-label={showPassword ? t('hidePassword') : t('showPassword')}
+            className="absolute end-1 top-1 grid size-10 place-items-center rounded-xl text-muted hover:text-ink"
+          >
+            {showPassword ? <EyeOffIcon size={18} /> : <EyeIcon size={18} />}
+          </button>
         </div>
       )}
 
       {captchaElement}
-      {error && <p role="alert" className="rounded-lg bg-red-950 p-3 text-sm text-red-200">{error}</p>}
+      {error && <Alert>{error}</Alert>}
 
-      <button
-        type="button"
+      <PrimaryButton
         onClick={send}
-        disabled={!file || working}
-        className="w-full rounded-xl bg-sky-500 py-3 text-lg font-semibold text-slate-950 transition hover:bg-sky-400 disabled:opacity-40"
+        disabled={!file || working || (usePassword && !password)}
+        busyLabel={working ? t(phase.step) : undefined}
+        progress={working ? phase.progress : undefined}
       >
-        {t('send')}
-      </button>
-    </section>
-  )
-}
-
-function ShareResult({ result, onReset }: { result: CompleteShareResponse; onReset: () => void }) {
-  const { t, locale } = useI18n()
-  const [copied, setCopied] = useState<'code' | 'link'>()
-  const link = `${window.location.origin}/${result.code}`
-
-  async function copy(text: string, what: 'code' | 'link') {
-    await navigator.clipboard.writeText(text)
-    setCopied(what)
-    setTimeout(() => setCopied(undefined), 2000)
-  }
-
-  return (
-    <section className="flex flex-col items-center gap-5 text-center">
-      <p className="text-slate-400">{t('yourCode')}</p>
-      <p dir="ltr" className="font-mono text-6xl font-bold tracking-[0.3em] text-sky-300" data-testid="share-code">
-        {result.code}
-      </p>
-      <div className="flex gap-3">
-        <button type="button" onClick={() => copy(result.code, 'code')} className="rounded-lg bg-slate-800 px-4 py-2">
-          {copied === 'code' ? t('copied') : t('copy')}
-        </button>
-        <button type="button" onClick={() => copy(link, 'link')} className="rounded-lg bg-slate-800 px-4 py-2">
-          {copied === 'link' ? t('copied') : t('copyLink')}
-        </button>
-      </div>
-      <QrCode value={link} alt={t('qrAlt')} />
-      <dl className="grid grid-cols-2 gap-x-6 gap-y-1 text-sm">
-        <dt className="text-slate-400">{t('expiresAt')}</dt>
-        <dd>{formatDateTime(result.expiresAt, locale)}</dd>
-        <dt className="text-slate-400">{t('downloadsLeft')}</dt>
-        <dd>{new Intl.NumberFormat(locale).format(result.downloadsLeft)}</dd>
-      </dl>
-      <button type="button" onClick={onReset} className="text-sky-300 underline">{t('sendAnother')}</button>
+        {t('getCode')}
+      </PrimaryButton>
     </section>
   )
 }

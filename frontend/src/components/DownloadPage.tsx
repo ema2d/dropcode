@@ -1,10 +1,13 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { useI18n } from '../i18n/I18nProvider'
 import { ApiError, api, fetchEncryptedFile, type ShareInfo } from '../lib/api'
 import { fromBase64 } from '../lib/base64'
 import { decryptBytes, decryptMeta, deriveFromPassword, importFileKey } from '../lib/crypto'
 import { formatBytes, formatDateTime, saveBlob } from '../lib/format'
 import { CodeInput } from './CodeInput'
+import { ClockIcon, EyeIcon, EyeOffIcon, FileIcon, LockIcon } from './icons'
+import { DoneArt } from './illustrations'
+import { Alert, PrimaryButton } from './ui'
 import { useCaptcha } from './useCaptcha'
 
 type Phase =
@@ -19,9 +22,12 @@ export function DownloadPage({ initialCode }: { initialCode?: string }) {
   const { withCaptcha, captchaElement } = useCaptcha()
   const [phase, setPhase] = useState<Phase>({ kind: 'enter' })
   const [password, setPassword] = useState('')
+  const [showPassword, setShowPassword] = useState(false)
   const [error, setError] = useState<string>()
   const [inputKey, setInputKey] = useState(0)
+  const [errorKey, setErrorKey] = useState(0)
   const autoLookedUp = useRef(false)
+  const passwordId = useId()
 
   // Deep link (/ABC23): look the code up right away instead of waiting for input
   useEffect(() => {
@@ -40,6 +46,7 @@ export function DownloadPage({ initialCode }: { initialCode?: string }) {
       setPhase({ kind: 'found', code, info })
     } catch (e) {
       setError(errorText(e))
+      setErrorKey((k) => k + 1)
       setPhase({ kind: 'enter' })
     }
   }
@@ -75,81 +82,105 @@ export function DownloadPage({ initialCode }: { initialCode?: string }) {
     } catch (e) {
       setError(e instanceof ApiError ? errorText(e) : t('decryptFailed'))
       // Wrong password: stay on the file so the user can try again
-      setPhase(
-        e instanceof ApiError && e.code === 'WRONG_PASSWORD' ? { kind: 'found', code, info } : { kind: 'enter' },
-      )
+      setPhase(e instanceof ApiError && e.code === 'WRONG_PASSWORD' ? { kind: 'found', code, info } : { kind: 'enter' })
     }
   }
 
   function reset() {
     setPassword('')
     setError(undefined)
+    setErrorKey(0)
     setInputKey((k) => k + 1)
     setPhase({ kind: 'enter' })
   }
 
   return (
-    <section className="space-y-5">
+    <section className="space-y-4">
       {(phase.kind === 'enter' || phase.kind === 'lookup') && (
-        <>
-          <h2 className="text-center text-lg font-medium">{t('enterCode')}</h2>
-          <CodeInput
-            key={inputKey}
-            initialCode={initialCode}
-            disabled={phase.kind === 'lookup'}
-            onComplete={lookUp}
-          />
-          {phase.kind === 'lookup' && <p className="text-center text-sm text-slate-400">{t('lookingUp')}</p>}
-        </>
+        <div className="animate-rise rounded-3xl border border-line bg-card px-4 pb-7 pt-6 text-center">
+          <h2 className="mb-5 font-bold">{t('enterCode')}</h2>
+          <CodeInput key={inputKey} initialCode={initialCode} errorKey={errorKey} disabled={phase.kind === 'lookup'} onComplete={lookUp} />
+          <p className="mt-4 h-5 text-sm text-muted" aria-live="polite">
+            {phase.kind === 'lookup' ? t('lookingUp') : ''}
+          </p>
+        </div>
       )}
 
       {(phase.kind === 'found' || phase.kind === 'downloading') && (
-        <div className="space-y-4 rounded-2xl bg-slate-900 p-5">
-          <p className="text-lg font-medium">{t('fileReady')}</p>
-          <dl className="grid grid-cols-2 gap-y-1 text-sm">
-            <dt className="text-slate-400">{t('size')}</dt>
-            <dd>{formatBytes(phase.info.size ?? 0, locale)}</dd>
-            <dt className="text-slate-400">{t('expiresAt')}</dt>
-            <dd>{phase.info.expiresAt ? formatDateTime(phase.info.expiresAt, locale) : ''}</dd>
-          </dl>
-          {phase.info.protected && (
-            <label className="flex flex-col gap-1 text-sm">
-              <span>{t('protectedFile')}</span>
-              <input
-                type="password"
-                value={password}
-                autoComplete="off"
-                placeholder={t('enterPassword')}
-                aria-label={t('enterPassword')}
-                onChange={(e) => setPassword(e.target.value)}
-                onKeyDown={(e) => e.key === 'Enter' && password && download()}
-                className="rounded-lg bg-slate-800 p-2"
-              />
-            </label>
-          )}
-          <p className="text-xs text-slate-400">{t('usesDownload')}</p>
-          <button
-            type="button"
-            onClick={download}
-            disabled={phase.kind === 'downloading' || (phase.info.protected && !password)}
-            className="w-full rounded-xl bg-sky-500 py-3 text-lg font-semibold text-slate-950 hover:bg-sky-400 disabled:opacity-40"
-          >
-            {phase.kind === 'downloading' ? t(phase.step) : t('download')}
-          </button>
+        <div className="animate-print rounded-3xl border border-line bg-card">
+          <div className="flex items-center gap-3 p-5">
+            <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-accent-soft">
+              <FileIcon size={22} />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block font-bold">{t('fileReady')}</span>
+              <span className="mt-0.5 flex flex-wrap items-center gap-x-3 text-sm text-muted">
+                <bdi dir="ltr">{formatBytes(phase.info.size ?? 0, locale)}</bdi>
+                {phase.info.expiresAt && (
+                  <span className="flex items-center gap-1">
+                    <ClockIcon size={14} />
+                    {formatDateTime(phase.info.expiresAt, locale)}
+                  </span>
+                )}
+              </span>
+            </span>
+          </div>
+          <div className="perforation" />
+          <div className="space-y-3 p-5">
+            {phase.info.protected && (
+              <div className="relative">
+                <label htmlFor={passwordId} className="mb-2 flex items-center gap-1.5 text-sm font-medium">
+                  <LockIcon size={15} />
+                  {t('protectedFile')}
+                </label>
+                <input
+                  id={passwordId}
+                  type={showPassword ? 'text' : 'password'}
+                  value={password}
+                  autoFocus
+                  autoComplete="off"
+                  aria-label={t('password')}
+                  placeholder={t('password')}
+                  onChange={(e) => setPassword(e.target.value)}
+                  onKeyDown={(e) => e.key === 'Enter' && password && download()}
+                  className="h-12 w-full rounded-2xl border border-field bg-paper pe-12 ps-4 outline-none placeholder:text-muted focus:border-ink"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((v) => !v)}
+                  aria-label={showPassword ? t('hidePassword') : t('showPassword')}
+                  className="absolute bottom-1 end-1 grid size-10 place-items-center rounded-xl text-muted hover:text-ink"
+                >
+                  {showPassword ? <EyeOffIcon size={18} /> : <EyeIcon size={18} />}
+                </button>
+              </div>
+            )}
+            <PrimaryButton
+              onClick={download}
+              disabled={phase.kind === 'downloading' || (phase.info.protected && !password)}
+              busyLabel={phase.kind === 'downloading' ? t(phase.step) : undefined}
+              progress={phase.kind === 'downloading' ? (phase.step === 'downloading' ? 0.5 : 0.9) : undefined}
+            >
+              {t('download')}
+            </PrimaryButton>
+            <p className="text-center text-xs text-muted">{t('usesDownload')}</p>
+          </div>
         </div>
       )}
 
       {phase.kind === 'done' && (
-        <p className="rounded-xl bg-emerald-950 p-4 text-center text-emerald-200">
-          {t('downloaded')}: <span dir="auto">{phase.name}</span>
-        </p>
+        <div className="animate-rise flex flex-col items-center rounded-3xl border border-line bg-card px-6 py-8 text-center">
+          <DoneArt />
+          <p className="mt-4 font-bold">{t('downloaded')}</p>
+          <p className="mt-1 max-w-full truncate text-sm text-muted" dir="auto">{phase.name}</p>
+        </div>
       )}
 
       {captchaElement}
-      {error && <p role="alert" className="rounded-lg bg-red-950 p-3 text-sm text-red-200">{error}</p>}
+      {error && <Alert>{error}</Alert>}
 
       {phase.kind !== 'enter' && phase.kind !== 'lookup' && (
-        <button type="button" onClick={reset} className="block w-full text-center text-sky-300 underline">
+        <button type="button" onClick={reset} className="h-12 w-full rounded-2xl border border-line font-medium hover:border-ink hover:bg-card">
           {t('receiveAnother')}
         </button>
       )}

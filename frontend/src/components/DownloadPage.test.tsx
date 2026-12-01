@@ -56,7 +56,8 @@ describe('DownloadPage', () => {
     await user.type(screen.getAllByRole('textbox')[0], 'abc23')
     await user.click(await screen.findByRole('button', { name: 'Download' }))
 
-    expect(await screen.findByText(/Downloaded/)).toHaveTextContent('note.txt')
+    expect(await screen.findByText('Downloaded')).toBeInTheDocument()
+    expect(screen.getByText('note.txt')).toBeInTheDocument()
     expect(await readText(saved!)).toBe('hello dropcode')
   })
 
@@ -97,11 +98,11 @@ describe('DownloadPage', () => {
 
     const user = renderPage()
     await user.type(screen.getAllByRole('textbox')[0], 'ABC23')
-    await user.type(await screen.findByLabelText('Password'), 'wrong')
+    await user.type(await screen.findByLabelText('Password', { selector: 'input' }), 'wrong')
     await user.click(screen.getByRole('button', { name: 'Download' }))
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Wrong password.')
-    expect(screen.getByLabelText('Password')).toBeInTheDocument()
+    expect(screen.getByLabelText('Password', { selector: 'input' })).toBeInTheDocument()
   })
 })
 
