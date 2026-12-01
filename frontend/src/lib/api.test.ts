@@ -26,4 +26,12 @@ describe('toApiError', () => {
     expect((await toApiError(problem(400, { title: 'Bad Request' }))).code).toBe('INVALID_REQUEST')
     expect((await toApiError(problem(500, { code: 'SOMETHING_NEW' }))).code).toBe('UNKNOWN')
   })
+
+  it('keeps the request id for support', async () => {
+    const fromBody = await toApiError(problem(500, { code: 'INTERNAL_ERROR', requestId: 'abc12345-req' }))
+    expect(fromBody.code).toBe('INTERNAL_ERROR')
+    expect(fromBody.requestId).toBe('abc12345-req')
+    const fromHeader = await toApiError(new Response('<html>', { status: 502, headers: { 'X-Request-Id': 'hdr-0001-id' } }))
+    expect(fromHeader.requestId).toBe('hdr-0001-id')
+  })
 })

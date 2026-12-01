@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { ApiError } from '../lib/api'
-import { dictionaries, errorMessages, type Key, type Lang } from './strings'
+import { dictionaries, errorMessages, referenceLabel, type Key, type Lang } from './strings'
 
 interface I18n {
   lang: Lang
@@ -34,7 +34,11 @@ export function I18nProvider({ children, lang: forced }: { children: ReactNode; 
     (error: unknown) => {
       const code = error instanceof ApiError ? error.code : 'UNKNOWN'
       const seconds = error instanceof ApiError ? error.retryAfterSeconds ?? 60 : 60
-      return errorMessages[lang][code].replace('{s}', String(seconds))
+      const message = errorMessages[lang][code].replace('{s}', String(seconds))
+      // Unexpected server errors: add a short reference the user can send us (it is in the logs)
+      const requestId = error instanceof ApiError ? error.requestId : undefined
+      const unexpected = code === 'INTERNAL_ERROR' || code === 'UNKNOWN'
+      return unexpected && requestId ? `${message} (${referenceLabel[lang]}: ${requestId.slice(0, 8)})` : message
     },
     [lang],
   )

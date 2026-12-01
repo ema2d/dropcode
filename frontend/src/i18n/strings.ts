@@ -114,6 +114,7 @@ const errorsEn: Record<ErrorCode, string> = {
   TRY_AGAIN: 'Please try again.',
   RATE_LIMITED: 'Too many attempts. Try again in {s} seconds.',
   CAPTCHA_REQUIRED: 'Please confirm you are human.',
+  INTERNAL_ERROR: 'Something went wrong on our side. Please try again.',
   NETWORK: 'Connection problem. Check your internet and try again.',
   UNKNOWN: 'Something went wrong. Please try again.',
 }
@@ -126,9 +127,13 @@ const errorsAr: Record<ErrorCode, string> = {
   TRY_AGAIN: 'حاول مرة ثانية.',
   RATE_LIMITED: 'محاولات كثيرة. حاول بعد {s} ثانية.',
   CAPTCHA_REQUIRED: 'تأكد إنك إنسان.',
+  INTERNAL_ERROR: 'صار خطأ عندنا. حاول مرة ثانية.',
   NETWORK: 'مشكلة في الاتصال. تأكد من النت وحاول مرة ثانية.',
   UNKNOWN: 'صار خطأ. حاول مرة ثانية.',
 }
 
 export const dictionaries: Record<Lang, Record<Key, string>> = { en, ar }
+/** Label before the request id on unexpected errors, e.g. "Ref: 3f2c9a1b". */
+export const referenceLabel: Record<Lang, string> = { en: 'Ref', ar: 'المرجع' }
+
 export const errorMessages: Record<Lang, Record<ErrorCode, string>> = { en: errorsEn, ar: errorsAr }

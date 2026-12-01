@@ -14,6 +14,11 @@ spring:
     problemdetails:
       enabled: true
 
+logging:
+  pattern:
+    # Readable local logs show the request id: [3f2c...] INFO ...
+    correlation: "[%X{requestId:-}] "
+
 management:
   endpoints:
     web:

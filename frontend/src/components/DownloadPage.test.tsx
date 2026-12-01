@@ -113,3 +113,14 @@ function readText(blob: Blob): Promise<string> {
     reader.readAsText(blob)
   })
 }
+
+describe('unexpected server errors', () => {
+  it('show a short reference the user can report', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => json(500, { code: 'INTERNAL_ERROR', requestId: '3f2c9a1b-7d4e-4c1a-9b2f-000000000000' })))
+
+    const user = renderPage()
+    await user.type(screen.getAllByRole('textbox')[0], 'ABC23')
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Something went wrong on our side. Please try again. (Ref: 3f2c9a1b)')
+  })
+})

@@ -37,6 +37,7 @@ Add a widget for `example.com` (mode *Managed*). You get a **site key** (fronten
    | Name | Value |
    |---|---|
    | `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | from step 1 |
+   | `SPRING_PROFILES_ACTIVE` | `prod` (JSON logs, see below) |
    | `R2_BUCKET` | `dropcode-prod` |
    | `REDIS_HOST` | `${{Redis.RAILWAY_PRIVATE_DOMAIN}}` |
    | `REDIS_PORT` | `${{Redis.REDISPORT}}` |
@@ -49,6 +50,12 @@ Add a widget for `example.com` (mode *Managed*). You get a **site key** (fronten
 4. Settings → Networking → **Custom domain** `api.example.com`, then add the CNAME Railway shows in Cloudflare DNS.
 
 > With `TRUST_CLOUDFLARE_HEADER=true`, make sure requests can only reach the API through Cloudflare. Otherwise a client could send a fake `CF-Connecting-IP` to dodge rate limits.
+
+### Logs
+
+With `SPRING_PROFILES_ACTIVE=prod`, every log line is one JSON object (Elastic Common Schema). In Railway's log view you can filter by field, for example `@requestId:3f2c9a1b-...`, or by `@log.logger:dropcode.access` for the access log.
+- Every response has an `X-Request-Id` header. Unexpected errors show its first 8 characters to the user as "Ref", so a user report leads straight to the matching log lines.
+- The access log masks share codes (`/api/v1/shares/*****`) and records no IP addresses.
 
 ## 4. Cloudflare Pages (dashboard → Workers & Pages → Create → Pages → Connect to Git)
 
