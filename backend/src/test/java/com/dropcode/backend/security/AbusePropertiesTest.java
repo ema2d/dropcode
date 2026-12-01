@@ -19,7 +19,7 @@ class AbusePropertiesTest {
     void defaults() {
         AbuseProperties props = bind(Map.of());
 
-        assertThat(props.wrongPasswordsPer15Minutes()).isEqualTo(10);
+        assertThat(props.wrongPasswordsPer15Minutes()).isEqualTo(5);
         assertThat(props.createsPerHour()).isEqualTo(10);
         assertThat(props.lookupsPerMinute()).isEqualTo(10);
         assertThat(props.lookupsPerHour()).isEqualTo(50);

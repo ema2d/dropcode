@@ -18,7 +18,7 @@ public record AbuseProperties(
         @DefaultValue("10") int lookupsPerMinute,
         @DefaultValue("50") int lookupsPerHour,
         @DefaultValue("3") int badCodesBeforeCaptcha,
-        @DefaultValue("10") int wrongPasswordsPer15Minutes,
+        @DefaultValue("5") int wrongPasswordsPer15Minutes,
         @DefaultValue("false") boolean trustCloudflareHeader,
         @DefaultValue(AbuseProperties.TURNSTILE_TEST_SECRET) String turnstileSecretKey) {
 
