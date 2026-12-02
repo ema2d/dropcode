@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { downloadsText } from '../i18n/counts'
 import { useI18n } from '../i18n/I18nProvider'
 import { ApiError, api, type OwnerStatus } from '../lib/api'
 import { formatBytes, formatExpiry } from '../lib/format'
@@ -124,9 +125,7 @@ function MyFileRow({ file }: { file: MyFile }) {
             </span>
             <span className="flex items-center gap-1.5">
               <RepeatIcon size={14} />
-              {live.status.downloadsLeft === 1
-                ? t('downloadsLeftOne')
-                : t('downloadsLeft').replace('{n}', new Intl.NumberFormat(locale).format(live.status.downloadsLeft))}
+              {downloadsText(t, locale, live.status.downloadsLeft, 'left')}
             </span>
           </>
         )}

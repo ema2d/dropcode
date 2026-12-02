@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react'
+import { downloadsText } from '../i18n/counts'
 import { useI18n } from '../i18n/I18nProvider'
 import type { Key } from '../i18n/strings'
 import { api, uploadToStorage, type CompleteShareResponse } from '../lib/api'
@@ -12,7 +13,7 @@ import { ShareResult } from './ShareResult'
 import { Alert, PrimaryButton } from './ui'
 import { useCaptcha } from './useCaptcha'
 
-const DOWNLOAD_OPTIONS = [1, 3, 5, 10] as const
+const DOWNLOAD_OPTIONS = [1, 3, 5, 10, 20, 30] as const
 const EXPIRY_OPTIONS: ReadonlyArray<{ value: string; label: Key }> = [
   { value: '15m', label: 'expiry15m' },
   { value: '1h', label: 'expiry1h' },
@@ -42,7 +43,6 @@ export function UploadPage({ sharedFile }: { sharedFile: File | null }) {
   const [dragging, setDragging] = useState(false)
   const fileInput = useRef<HTMLInputElement>(null)
   const passwordId = useId()
-  const number = (n: number) => new Intl.NumberFormat(locale).format(n)
 
   useEffect(() => {
     if (sharedFile) choose(sharedFile)
@@ -171,7 +171,7 @@ export function UploadPage({ sharedFile }: { sharedFile: File | null }) {
             >
               {DOWNLOAD_OPTIONS.map((n) => (
                 <option key={n} value={n}>
-                  {n === 1 ? t('downloadsOne') : t('downloadsOption').replace('{n}', number(n))}
+                  {downloadsText(t, locale, n, 'option')}
                 </option>
               ))}
             </select>

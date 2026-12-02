@@ -107,7 +107,7 @@ class ShareApiTest {
     @Test
     void protectedShare_needsCorrectToken() throws Exception {
         String code = create("""
-                {"size":1234,"downloads":3,"protected":true,"encMeta":"bWV0YQ==",
+                {"size":1234,"downloads":30,"protected":true,"encMeta":"bWV0YQ==",
                  "authToken":"Y29ycmVjdC10b2tlbg==","salt":"c2FsdA=="}""");
         mvc.perform(post("/api/v1/shares/{code}/complete", code)).andExpect(status().isOk());
 
@@ -128,7 +128,7 @@ class ShareApiTest {
         mvc.perform(post("/api/v1/shares/{code}/download", code)
                         .contentType(MediaType.APPLICATION_JSON).content("{\"authToken\":\"Y29ycmVjdC10b2tlbg==\"}"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.downloadsLeft").value(2))
+                .andExpect(jsonPath("$.downloadsLeft").value(29))
                 .andExpect(jsonPath("$.fileKey").doesNotExist());
 
         // The plain token is never stored, only its Argon2id hash
@@ -159,7 +159,11 @@ class ShareApiTest {
         mvc.perform(post("/api/v1/shares").contentType(MediaType.APPLICATION_JSON).content("""
                 {"size":10,"downloads":7,"protected":false,"encMeta":"bWV0YQ==","fileKey":"a2V5"}"""))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.detail").value("downloads must be one of 1, 3, 5, 10"));
+                .andExpect(jsonPath("$.detail").value("downloads must be one of 1, 3, 5, 10, 20, 30"));
+        // above the highest option
+        mvc.perform(post("/api/v1/shares").contentType(MediaType.APPLICATION_JSON).content("""
+                {"size":10,"downloads":31,"protected":false,"encMeta":"bWV0YQ==","fileKey":"a2V5"}"""))
+                .andExpect(status().isBadRequest());
         // malformed code
         mvc.perform(get("/api/v1/shares/{code}", "not-a-code"))
                 .andExpect(status().isNotFound())

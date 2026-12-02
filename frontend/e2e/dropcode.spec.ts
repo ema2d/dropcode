@@ -129,12 +129,12 @@ test('contact links go to X @eemaddx in a new tab', async ({ page }) => {
 })
 
 test('My files: the upload is listed on this device and can be deleted early', async ({ page }) => {
-  const code = await sendFile(page, { downloads: '3' })
+  const code = await sendFile(page, { downloads: '30' })
 
   await page.getByRole('link', { name: /My files/ }).click()
   const item = page.getByRole('listitem').filter({ hasText: 'hello.txt' })
   await expect(item).toContainText(code)
-  await expect(item).toContainText('3 downloads left')
+  await expect(item).toContainText('30 downloads left')
 
   // still listed after a reload: it lives in this browser
   await page.reload()

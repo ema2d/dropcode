@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { downloadsText } from '../i18n/counts'
 import { useI18n } from '../i18n/I18nProvider'
 import type { CompleteShareResponse } from '../lib/api'
 import { formatExpiry } from '../lib/format'
@@ -52,7 +53,7 @@ export function ShareResult({ result, onReset }: { result: CompleteShareResponse
         </span>
         <span className="flex items-center gap-1.5">
           <RepeatIcon size={15} />
-          {left === 1 ? t('downloadsLeftOne') : t('downloadsLeft').replace('{n}', new Intl.NumberFormat(locale).format(left))}
+          {downloadsText(t, locale, left, 'left')}
         </span>
       </p>
 
