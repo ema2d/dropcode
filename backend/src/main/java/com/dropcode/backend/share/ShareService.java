@@ -37,7 +37,7 @@ class ShareService {
 
     private static final Logger log = LoggerFactory.getLogger(ShareService.class);
 
-    static final Set<Integer> ALLOWED_DOWNLOADS = Set.of(1, 3, 5, 10, 20, 30);
+    static final Set<Integer> ALLOWED_DOWNLOADS = Set.of(1, 3, 5, 10, 30);
     static final Duration PENDING_TTL = Duration.ofMinutes(15);
     static final Duration UPLOAD_URL_TTL = Duration.ofMinutes(10);
     static final Duration DOWNLOAD_URL_TTL = Duration.ofSeconds(60);
@@ -65,7 +65,7 @@ class ShareService {
     CreateShareResponse create(CreateShareRequest request) {
         int downloads = request.downloads() == null ? 1 : request.downloads();
         if (!ALLOWED_DOWNLOADS.contains(downloads)) {
-            throw ShareErrors.badRequest("downloads must be one of 1, 3, 5, 10, 20, 30");
+            throw ShareErrors.badRequest("downloads must be one of 1, 3, 5, 10, 30");
         }
         ShareExpiry expiry = ShareExpiry.fromLabel(request.expiry());
         String authHash = validateKeys(request);

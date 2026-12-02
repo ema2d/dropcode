@@ -121,7 +121,7 @@ Notes: Emad wants few pushes — commit locally on a feature branch and push/PR/
    - `GET /shares/{code}` → protected?, size, expiresAt. Unknown/expired = same generic 404.
    - `POST /shares/{code}/download` → verify authToken (if protected), atomic decrement, presigned GET (60s) + `encMeta` + `salt`. When remaining hits 0: delete key now, delete R2 object ~2 min later.
    - Errors as `ProblemDetail` (RFC 9457).
-   - Options: downloads 1/3/5/10/20/30 (default 1; 20 and 30 added later); expiry 15m/1h/24h/7d (default 15m, Emad's choice; was 10m/…/24h).
+   - Options: downloads 1/3/5/10/30 (default 1; 30 added later); expiry 15m/1h/24h/7d (default 15m, Emad's choice; was 10m/…/24h).
 4. **Cleanup job** — `@Scheduled` every 5 min reading `expiry:index`; plus R2 lifecycle rule deleting objects older than 8 days.
 5. **Security** — Bucket4j limits (lookup 10/min & 50/h per IP; upload 10/h; wrong passwords limited **per IP** (5/15 min; plus Turnstile per file after 100 wrong passwords from all IPs) — **never lock or delete the share** on wrong passwords: one recipient typing it wrong must not block everyone else it was shared with (Emad's decision); Turnstile after 3 bad codes). IP from `CF-Connecting-IP`. Spring Security (Argon2 from spring-security-crypto), CORS frontend-only, HSTS/CSP/nosniff, constant-time compare, Dependabot.
    - Encryption (browser, Web Crypto): protected files → PBKDF2-SHA256 600k iters + random salt → 64 bytes: first 32 = AES-256-GCM key (never leaves device), last 32 = `authToken` sent to server, stored as Argon2id hash. Unprotected → random key stored in Redis (not E2E; UI says so). Filename encrypted too (`encMeta`).

@@ -13,7 +13,7 @@ import { ShareResult } from './ShareResult'
 import { Alert, PrimaryButton } from './ui'
 import { useCaptcha } from './useCaptcha'
 
-const DOWNLOAD_OPTIONS = [1, 3, 5, 10, 20, 30] as const
+const DOWNLOAD_OPTIONS = [1, 3, 5, 10, 30] as const
 const EXPIRY_OPTIONS: ReadonlyArray<{ value: string; label: Key }> = [
   { value: '15m', label: 'expiry15m' },
   { value: '1h', label: 'expiry1h' },

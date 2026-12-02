@@ -159,7 +159,7 @@ class ShareApiTest {
         mvc.perform(post("/api/v1/shares").contentType(MediaType.APPLICATION_JSON).content("""
                 {"size":10,"downloads":7,"protected":false,"encMeta":"bWV0YQ==","fileKey":"a2V5"}"""))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.detail").value("downloads must be one of 1, 3, 5, 10, 20, 30"));
+                .andExpect(jsonPath("$.detail").value("downloads must be one of 1, 3, 5, 10, 30"));
         // above the highest option
         mvc.perform(post("/api/v1/shares").contentType(MediaType.APPLICATION_JSON).content("""
                 {"size":10,"downloads":31,"protected":false,"encMeta":"bWV0YQ==","fileKey":"a2V5"}"""))
