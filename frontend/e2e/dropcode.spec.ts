@@ -78,7 +78,7 @@ test('typing a code in Receive shows the real file name', async ({ page }) => {
   const code = await sendFile(page)
   await page.goto('/')
   await page.getByRole('tab', { name: 'Receive' }).click()
-  await page.getByLabel('Code', { exact: true }).pressSequentially(code.toLowerCase())
+  await page.getByLabel('Character 1').pressSequentially(code.toLowerCase())
   await expect(page.getByText('hello.txt')).toBeVisible()
 })
 

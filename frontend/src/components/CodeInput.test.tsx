@@ -12,45 +12,45 @@ function setup(initialCode?: string) {
       <CodeInput initialCode={initialCode} onComplete={onComplete} />
     </I18nProvider>,
   )
-  return { onComplete, field: screen.getByLabelText('Code') as HTMLInputElement, user: userEvent.setup() }
+  const boxes = screen.getAllByRole('textbox') as HTMLInputElement[]
+  return { onComplete, boxes, user: userEvent.setup() }
 }
 
 describe('CodeInput', () => {
-  it('opens the file by itself once 5 valid characters are typed', async () => {
-    const { onComplete, field, user } = setup()
-    await user.type(field, 'abc2')
-    expect(onComplete).not.toHaveBeenCalled()
-    await user.type(field, '3')
-    expect(field.value).toBe('ABC23')
+  it('moves to the next box while typing and reports the full code', async () => {
+    const { onComplete, boxes, user } = setup()
+    expect(boxes).toHaveLength(5)
+    await user.type(boxes[0], 'ab')
+    // two characters typed: focus is on the third box
+    expect(boxes[2]).toHaveFocus()
+    await user.keyboard('c23')
+    expect(boxes.map((b) => b.value).join('')).toBe('ABC23')
     expect(onComplete).toHaveBeenCalledWith('ABC23')
   })
 
-  it('drops characters that are never in a code', async () => {
-    const { field, user } = setup()
-    await user.type(field, 'O0-I1 L')
-    expect(field.value).toBe('')
+  it('ignores characters that are never in a code', async () => {
+    const { boxes, user } = setup()
+    await user.type(boxes[0], 'O')
+    expect(boxes[0].value).toBe('')
   })
 
-  it('cleans a pasted code', async () => {
-    const { onComplete, field, user } = setup()
-    await user.click(field)
+  it('fills all boxes on paste', async () => {
+    const { onComplete, boxes, user } = setup()
+    await user.click(boxes[0])
     await user.paste(' abc-23 ')
     expect(onComplete).toHaveBeenCalledWith('ABC23')
   })
 
-  it('the Open button works too, and only for a full code', async () => {
-    const { onComplete, field, user } = setup()
-    const open = screen.getByRole('button', { name: 'Open' })
-    await user.type(field, 'AB')
-    expect(open).toBeDisabled()
-    await user.type(field, 'C23')
-    onComplete.mockClear()
-    await user.click(open)
-    expect(onComplete).toHaveBeenCalledWith('ABC23')
+  it('Backspace on an empty box goes back', async () => {
+    const { boxes, user } = setup()
+    await user.type(boxes[0], 'AB')
+    await user.keyboard('{Backspace}')
+    expect(boxes[1].value).toBe('')
+    expect(boxes[1]).toHaveFocus()
   })
 
   it('prefills from a deep link', () => {
-    const { field } = setup('XYZ23')
-    expect(field.value).toBe('XYZ23')
+    const { boxes } = setup('XYZ23')
+    expect(boxes.map((b) => b.value).join('')).toBe('XYZ23')
   })
 })

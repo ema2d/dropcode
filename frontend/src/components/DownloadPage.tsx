@@ -5,7 +5,6 @@ import { fromBase64 } from '../lib/base64'
 import { decryptBytes, decryptMeta, deriveFromPassword, importFileKey, type FileMeta } from '../lib/crypto'
 import { formatBytes, formatExpiry, saveBlob } from '../lib/format'
 import { CodeInput } from './CodeInput'
-import { HeroCircle } from './HeroCircle'
 import { ClockIcon, EyeIcon, EyeOffIcon, FileIcon, LockIcon } from './icons'
 import { DoneArt } from './illustrations'
 import { Alert, PrimaryButton } from './ui'
@@ -112,12 +111,10 @@ export function DownloadPage({ initialCode }: { initialCode?: string }) {
   return (
     <section className="space-y-4">
       {(phase.kind === 'enter' || phase.kind === 'lookup') && (
-        <div className="animate-rise">
-          <HeroCircle direction="down" label={t('receive')} hint={t('receiveHint')} />
-          <div className="mt-8">
-            <CodeInput key={inputKey} initialCode={initialCode} errorKey={errorKey} disabled={phase.kind === 'lookup'} onComplete={lookUp} />
-          </div>
-          <p className="mt-3 h-5 text-center text-sm text-muted" aria-live="polite">
+        <div className="animate-rise rounded-3xl border border-line bg-card px-4 pb-7 pt-6 text-center">
+          <h2 className="mb-5 text-lg font-bold">{t('enterCode')}</h2>
+          <CodeInput key={inputKey} initialCode={initialCode} errorKey={errorKey} disabled={phase.kind === 'lookup'} onComplete={lookUp} />
+          <p className="mt-4 h-5 text-sm text-muted" aria-live="polite">
             {phase.kind === 'lookup' ? t('lookingUp') : ''}
           </p>
         </div>
