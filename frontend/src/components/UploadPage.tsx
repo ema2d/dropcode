@@ -137,7 +137,7 @@ export function UploadPage({ sharedFile }: { sharedFile: File | null }) {
       ) : (
         <HeroCircle
           direction="up"
-          label={t('send')}
+          label={t('uploadLabel')}
           hint={t('heroHint')}
           onClick={() => fileInput.current?.click()}
           onFiles={(files) => choose(files[0])}

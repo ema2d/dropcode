@@ -23,7 +23,7 @@ async function sendFile(page: Page, options: { password?: string; downloads?: st
     await page.getByRole('button', { name: 'Protect with a password' }).click()
     await page.getByLabel('Password', { exact: true }).fill(options.password)
   }
-  await page.getByRole('button', { name: 'Get code', exact: true }).click()
+  await page.getByRole('button', { name: 'Share file', exact: true }).click()
   const code = (await page.getByTestId('share-code').textContent())!.trim()
   expect(code).toMatch(/^[23456789A-HJKMNP-Z]{5}$/)
   return code
@@ -103,7 +103,7 @@ test('rejects files over 30 MB before uploading anything', async ({ page }) => {
   })
   await expect(page.getByRole('alert')).toHaveText('The file is larger than 30 MB.')
   // the file was refused, so there is nothing to send: no options, no Get code button
-  await expect(page.getByRole('button', { name: 'Get code', exact: true })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Share file', exact: true })).toHaveCount(0)
   expect(backend.shares.size).toBe(0)
 })
 
