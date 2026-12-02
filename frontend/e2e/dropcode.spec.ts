@@ -115,6 +115,17 @@ test('scrolling down explains why and how', async ({ page }) => {
   await expect(page.getByText('Any device, no app')).toBeVisible()
 })
 
+test('contact links go to X @eemaddx in a new tab', async ({ page }) => {
+  await page.goto('/')
+  const links = page.getByRole('link', { name: 'Dropcode on X (opens in a new tab)' })
+  await expect(links).toHaveCount(2)
+  for (const link of await links.all()) {
+    await expect(link).toHaveAttribute('href', 'https://x.com/eemaddx')
+    await expect(link).toHaveAttribute('target', '_blank')
+    await expect(link).toHaveAttribute('rel', 'noopener noreferrer')
+  }
+})
+
 test('copy buttons confirm with a check', async ({ page, context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write'])
   const code = await sendFile(page)

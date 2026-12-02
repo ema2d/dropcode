@@ -36,6 +36,9 @@ export function App() {
           <a href="#about" className="hidden h-10 items-center rounded-full px-3 text-sm font-medium text-muted hover:bg-card hover:text-ink sm:flex">
             {t('aboutLink')}
           </a>
+          <a href="#contact" className="hidden h-10 items-center rounded-full px-3 text-sm font-medium text-muted hover:bg-card hover:text-ink sm:flex">
+            {t('contactLink')}
+          </a>
           <button
             type="button"
             onClick={toggleLang}
