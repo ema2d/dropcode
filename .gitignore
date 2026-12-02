@@ -17,3 +17,6 @@ dist/
 dev-dist/
 test-results/
 playwright-report/
+
+# Raw design captures (the PDFs in docs/design hold them)
+docs/design/v1/

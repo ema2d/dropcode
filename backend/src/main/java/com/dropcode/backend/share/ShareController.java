@@ -15,6 +15,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.dropcode.backend.security.AbuseGuard;
 import com.dropcode.backend.security.ClientIpResolver;
+import com.dropcode.backend.security.HumanCheck;
 import com.dropcode.backend.share.ShareDtos.CompleteShareResponse;
 import com.dropcode.backend.share.ShareDtos.CreateShareRequest;
 import com.dropcode.backend.share.ShareDtos.CreateShareResponse;
@@ -51,14 +52,16 @@ class ShareController {
     @PostMapping("/{code}/complete")
     CompleteShareResponse complete(@PathVariable String code,
             @RequestHeader(name = TURNSTILE_HEADER, required = false) String turnstile, HttpServletRequest http) {
-        String ip = guardLookup(http, turnstile);
+        String ip = ips.resolve(http);
+        guardLookup(ip, guard.humanCheck(ip, turnstile));
         return recordingFailures(ip, () -> service.complete(code));
     }
 
     @GetMapping("/{code}")
     ShareInfoResponse info(@PathVariable String code,
             @RequestHeader(name = TURNSTILE_HEADER, required = false) String turnstile, HttpServletRequest http) {
-        String ip = guardLookup(http, turnstile);
+        String ip = ips.resolve(http);
+        guardLookup(ip, guard.humanCheck(ip, turnstile));
         return recordingFailures(ip, () -> service.info(code));
     }
 
@@ -66,16 +69,16 @@ class ShareController {
     DownloadResponse download(@PathVariable String code,
             @Valid @RequestBody(required = false) DownloadRequest request,
             @RequestHeader(name = TURNSTILE_HEADER, required = false) String turnstile, HttpServletRequest http) {
-        String ip = guardLookup(http, turnstile);
+        String ip = ips.resolve(http);
+        HumanCheck human = guard.humanCheck(ip, turnstile);
+        guardLookup(ip, human);
         guard.checkPasswordAttempts(ip);
-        return recordingFailures(ip, () -> service.download(code, request));
+        return recordingFailures(ip, () -> service.download(code, request, human));
     }
 
-    private String guardLookup(HttpServletRequest http, String turnstile) {
-        String ip = ips.resolve(http);
+    private void guardLookup(String ip, HumanCheck human) {
         guard.checkLookup(ip);
-        guard.checkCaptcha(ip, turnstile);
-        return ip;
+        guard.checkCaptcha(ip, human);
     }
 
     /** Unknown codes count towards the captcha, wrong passwords towards the password limit. */

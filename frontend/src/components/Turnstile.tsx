@@ -53,8 +53,8 @@ export function Turnstile({ onToken }: { onToken: (token: string) => void }) {
   }, [onToken, lang])
 
   return (
-    <div className="mt-4 flex flex-col items-center gap-2" role="group" aria-label={t('verifyHuman')}>
-      <p className="text-sm text-amber-300">{t('verifyHuman')}</p>
+    <div className="animate-rise flex flex-col items-center gap-3 rounded-3xl border border-line bg-card p-4" role="group" aria-label={t('verifyHuman')}>
+      <p className="text-sm font-medium">{t('verifyHuman')}</p>
       <div ref={container} />
     </div>
   )

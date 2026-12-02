@@ -6,6 +6,9 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
 /**
  * Abuse limits, all per client IP.
  *
+ * @param shareFailuresBeforeCaptcha wrong passwords on one file, from all IPs together, after which every
+ *                              download of that file needs Turnstile. Stops guessing spread over many IPs
+ *                              without ever locking the file for the people it was shared with.
  * @param trustCloudflareHeader read the client IP from {@code CF-Connecting-IP}. Enable only when
  *                              every request reaches the app through Cloudflare, otherwise clients
  *                              could fake their IP.
@@ -19,6 +22,7 @@ public record AbuseProperties(
         @DefaultValue("50") int lookupsPerHour,
         @DefaultValue("3") int badCodesBeforeCaptcha,
         @DefaultValue("5") int wrongPasswordsPer15Minutes,
+        @DefaultValue("100") int shareFailuresBeforeCaptcha,
         @DefaultValue("false") boolean trustCloudflareHeader,
         @DefaultValue(AbuseProperties.TURNSTILE_TEST_SECRET) String turnstileSecretKey) {
 

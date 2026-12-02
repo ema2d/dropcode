@@ -5,11 +5,13 @@ import { CODE_LENGTH, cleanCodeInput } from '../lib/share-code'
 interface Props {
   initialCode?: string
   disabled?: boolean
+  /** Changes every time a code is rejected: the boxes shake once. */
+  errorKey?: number
   onComplete: (code: string) => void
 }
 
 /** Five boxes; typing moves to the next box, Backspace goes back, pasting fills all. */
-export function CodeInput({ initialCode = '', disabled, onComplete }: Props) {
+export function CodeInput({ initialCode = '', disabled, errorKey = 0, onComplete }: Props) {
   const { t } = useI18n()
   const [chars, setChars] = useState<string[]>(() => toChars(initialCode))
   const inputs = useRef<Array<HTMLInputElement | null>>([])
@@ -62,7 +64,7 @@ export function CodeInput({ initialCode = '', disabled, onComplete }: Props) {
 
   return (
     // Codes are Latin: keep left-to-right even in the Arabic layout
-    <div dir="ltr" className="flex justify-center gap-2 sm:gap-3">
+    <div key={errorKey} dir="ltr" className={`mx-auto flex w-full max-w-[18.5rem] justify-center gap-2 lg:max-w-[21rem] lg:gap-2.5 ${errorKey ? 'animate-shake' : ''}`}>
       {chars.map((char, i) => (
         <input
           key={i}
@@ -82,7 +84,9 @@ export function CodeInput({ initialCode = '', disabled, onComplete }: Props) {
           onKeyDown={(e) => handleKeyDown(i, e)}
           onPaste={handlePaste}
           onFocus={(e) => e.target.select()}
-          className="h-16 w-12 rounded-xl border-2 border-slate-700 bg-slate-900 text-center font-mono text-3xl font-bold uppercase text-sky-300 outline-none transition focus:border-sky-400 disabled:opacity-50 sm:h-20 sm:w-16"
+          className={`aspect-[4/5] w-full min-w-0 max-w-14 flex-1 lg:max-w-16 rounded-xl border text-center font-mono text-[clamp(1.5rem,7vw,2rem)] font-semibold uppercase text-ink caret-accent outline-none transition-colors focus:border-ink focus:ring-2 focus:ring-ink/15 focus-visible:outline-none disabled:animate-pulse-soft ${
+            char ? 'border-ink/50 bg-card' : 'border-field bg-card'
+          }`}
         />
       ))}
     </div>

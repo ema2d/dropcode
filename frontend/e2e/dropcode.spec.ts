@@ -18,12 +18,12 @@ async function sendFile(page: Page, options: { password?: string; downloads?: st
     mimeType: 'text/plain',
     buffer: Buffer.from(TEXT),
   })
-  if (options.password || options.downloads) {
-    await page.getByText('More options').click()
-    if (options.downloads) await page.getByLabel('Downloads allowed').selectOption(options.downloads)
-    if (options.password) await page.getByLabel('Password (optional)').fill(options.password)
+  if (options.downloads) await page.getByLabel('Downloads allowed').selectOption(options.downloads)
+  if (options.password) {
+    await page.getByRole('button', { name: 'Protect with a password' }).click()
+    await page.getByLabel('Password', { exact: true }).fill(options.password)
   }
-  await page.getByRole('button', { name: 'Upload', exact: true }).click()
+  await page.getByRole('button', { name: 'Share file', exact: true }).click()
   const code = (await page.getByTestId('share-code').textContent())!.trim()
   expect(code).toMatch(/^[23456789A-HJKMNP-Z]{5}$/)
   return code
@@ -31,7 +31,7 @@ async function sendFile(page: Page, options: { password?: string; downloads?: st
 
 async function downloadFrom(page: Page, code: string, password?: string) {
   await page.goto(`/${code}`)
-  if (password) await page.getByLabel('Password').fill(password)
+  if (password) await page.getByLabel('Password', { exact: true }).fill(password)
   const [download] = await Promise.all([
     page.waitForEvent('download'),
     page.getByRole('button', { name: 'Download', exact: true }).click(),
@@ -64,8 +64,8 @@ test('password-protected file: the key never leaves the browser', async ({ page 
   expect(share.authToken).toBeTruthy()
 
   await page.goto(`/${code}`)
-  await expect(page.getByText('This file is password-protected.')).toBeVisible()
-  await page.getByLabel('Password').fill('wrong')
+  await expect(page.getByText('Password protected')).toBeVisible()
+  await page.getByLabel('Password', { exact: true }).fill('wrong')
   await page.getByRole('button', { name: 'Download', exact: true }).click()
   await expect(page.getByRole('alert')).toHaveText('Wrong password.')
 
@@ -74,12 +74,12 @@ test('password-protected file: the key never leaves the browser', async ({ page 
   expect(backend.shares.get(code)!.remaining).toBe(2)
 })
 
-test('typing a code in the Receive tab', async ({ page }) => {
+test('typing a code in Receive shows the real file name', async ({ page }) => {
   const code = await sendFile(page)
   await page.goto('/')
   await page.getByRole('tab', { name: 'Receive' }).click()
   await page.getByLabel('Character 1').pressSequentially(code.toLowerCase())
-  await expect(page.getByText('A file is waiting for you')).toBeVisible()
+  await expect(page.getByText('hello.txt')).toBeVisible()
 })
 
 test('shows the human check when the API asks for it, then retries', async ({ page }) => {
@@ -87,10 +87,10 @@ test('shows the human check when the API asks for it, then retries', async ({ pa
   backend.captchaRequired = true
 
   await page.goto(`/${code}`)
-  await expect(page.getByText('Please confirm you are human to continue.')).toBeVisible()
+  await expect(page.getByText('Confirm you are human to continue.')).toBeVisible()
   await page.getByRole('button', { name: 'I am human' }).click()
 
-  await expect(page.getByText('A file is waiting for you')).toBeVisible()
+  await expect(page.getByText('hello.txt')).toBeVisible()
   expect(backend.turnstileTokens).toEqual(['fake-turnstile-token'])
 })
 
@@ -102,8 +102,36 @@ test('rejects files over 30 MB before uploading anything', async ({ page }) => {
     buffer: Buffer.alloc(30 * 1024 * 1024),
   })
   await expect(page.getByRole('alert')).toHaveText('The file is larger than 30 MB.')
-  await expect(page.getByRole('button', { name: 'Upload', exact: true })).toBeDisabled()
+  // the file was refused, so there is nothing to send: no options, no Get code button
+  await expect(page.getByRole('button', { name: 'Share file', exact: true })).toHaveCount(0)
   expect(backend.shares.size).toBe(0)
+})
+
+test('scrolling down explains why and how', async ({ page }) => {
+  await page.goto('/')
+  await page.getByRole('link', { name: 'Learn more' }).click()
+  await expect(page.getByRole('heading', { name: 'Why Dropcode' })).toBeInViewport()
+  await expect(page.getByRole('heading', { name: 'How it works' })).toBeVisible()
+  await expect(page.getByText('Any device, no app')).toBeVisible()
+})
+
+test('contact links go to X @eemaddx in a new tab', async ({ page }) => {
+  await page.goto('/')
+  const links = page.getByRole('link', { name: 'Dropcode on X (opens in a new tab)' })
+  await expect(links).toHaveCount(2)
+  for (const link of await links.all()) {
+    await expect(link).toHaveAttribute('href', 'https://x.com/eemaddx')
+    await expect(link).toHaveAttribute('target', '_blank')
+    await expect(link).toHaveAttribute('rel', 'noopener noreferrer')
+  }
+})
+
+test('copy buttons confirm with a check', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  const code = await sendFile(page)
+  await page.getByRole('button', { name: 'Copy', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Copied', exact: true })).toBeVisible()
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(code)
 })
 
 test.describe('Arabic', () => {
@@ -114,7 +142,7 @@ test.describe('Arabic', () => {
     await expect(page.locator('html')).toHaveAttribute('dir', 'rtl')
     await expect(page.getByRole('tab', { name: 'إرسال' })).toBeVisible()
 
-    await page.getByRole('button', { name: 'English' }).click()
+    await page.getByRole('button', { name: 'Switch to English' }).click()
     await expect(page.locator('html')).toHaveAttribute('dir', 'ltr')
     await expect(page.getByRole('tab', { name: 'Send' })).toBeVisible()
   })

@@ -56,7 +56,8 @@ describe('DownloadPage', () => {
     await user.type(screen.getAllByRole('textbox')[0], 'abc23')
     await user.click(await screen.findByRole('button', { name: 'Download' }))
 
-    expect(await screen.findByText(/Downloaded/)).toHaveTextContent('note.txt')
+    expect(await screen.findByText('Downloaded')).toBeInTheDocument()
+    expect(screen.getByText('note.txt')).toBeInTheDocument()
     expect(await readText(saved!)).toBe('hello dropcode')
   })
 
@@ -68,6 +69,19 @@ describe('DownloadPage', () => {
 
     expect(await screen.findByRole('button', { name: 'Download' })).toBeEnabled()
     expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('shows the real file name before downloading (unprotected)', async () => {
+    const { key, fileKey } = await generateFileKey()
+    const encMeta = await encryptMeta(key, { name: 'holiday-photos.zip', type: 'application/zip' })
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => json(200, { protected: false, size: 2048, expiresAt: '2030-01-01T00:00:00Z', encMeta, fileKey })),
+    )
+
+    renderPage('ABC23')
+
+    expect(await screen.findByText('holiday-photos.zip')).toBeInTheDocument()
   })
 
   it('shows a generic message for unknown codes', async () => {
@@ -97,11 +111,11 @@ describe('DownloadPage', () => {
 
     const user = renderPage()
     await user.type(screen.getAllByRole('textbox')[0], 'ABC23')
-    await user.type(await screen.findByLabelText('Password'), 'wrong')
+    await user.type(await screen.findByLabelText('Password', { selector: 'input' }), 'wrong')
     await user.click(screen.getByRole('button', { name: 'Download' }))
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Wrong password.')
-    expect(screen.getByLabelText('Password')).toBeInTheDocument()
+    expect(screen.getByLabelText('Password', { selector: 'input' })).toBeInTheDocument()
   })
 })
 
@@ -113,3 +127,14 @@ function readText(blob: Blob): Promise<string> {
     reader.readAsText(blob)
   })
 }
+
+describe('unexpected server errors', () => {
+  it('show a short reference the user can report', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => json(500, { code: 'INTERNAL_ERROR', requestId: '3f2c9a1b-7d4e-4c1a-9b2f-000000000000' })))
+
+    const user = renderPage()
+    await user.type(screen.getAllByRole('textbox')[0], 'ABC23')
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Something went wrong on our side. Please try again. (Ref: 3f2c9a1b)')
+  })
+})

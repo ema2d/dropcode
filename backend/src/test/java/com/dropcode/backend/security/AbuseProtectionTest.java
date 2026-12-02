@@ -41,7 +41,8 @@ import com.jayway.jsonpath.JsonPath;
 @SpringBootTest(properties = {
         "dropcode.abuse.creates-per-hour=2",
         "dropcode.abuse.lookups-per-minute=6",
-        "dropcode.abuse.wrong-passwords-per15-minutes=2"
+        "dropcode.abuse.wrong-passwords-per15-minutes=2",
+        "dropcode.abuse.share-failures-before-captcha=3"
 })
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
@@ -138,6 +139,49 @@ class AbuseProtectionTest {
         // Everyone else can still download
         mvc.perform(jsonPost("/api/v1/shares/" + code + "/download", "{\"authToken\":\"Z29vZA==\"}").with(ip("10.0.3.3")))
                 .andExpect(status().isOk());
+    }
+
+    @Test
+    void wrongPasswordsFromManyIps_makeTheFileAskForTurnstile_neverLockIt() throws Exception {
+        String code = readyShare(PROTECTED, "10.0.4.1");
+        String wrong = "{\"authToken\":\"YmFk\"}";
+        String right = "{\"authToken\":\"Z29vZA==\"}";
+
+        // three attackers, one guess each: no single IP reaches its own limit
+        for (String attacker : new String[] {"10.0.4.2", "10.0.4.3", "10.0.4.4"}) {
+            mvc.perform(jsonPost("/api/v1/shares/" + code + "/download", wrong).with(ip(attacker)))
+                    .andExpect(status().isUnauthorized());
+        }
+
+        // the file has now had 3 wrong passwords: without Turnstile even the right password is stopped
+        mvc.perform(jsonPost("/api/v1/shares/" + code + "/download", right).with(ip("10.0.4.5")))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("CAPTCHA_REQUIRED"));
+
+        // a real person solves it and downloads: the file was never locked
+        mvc.perform(jsonPost("/api/v1/shares/" + code + "/download", right).with(ip("10.0.4.5"))
+                        .header("X-Turnstile-Token", "good"))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void oneTurnstileTokenServesBothChecksInTheSameRequest() throws Exception {
+        String code = readyShare(PROTECTED, "10.0.5.1");
+        String ip = "10.0.5.2";
+        // this IP: 3 unknown codes (IP captcha) ...
+        for (int i = 0; i < 3; i++) {
+            mvc.perform(get("/api/v1/shares/ZZZZZ").with(ip(ip)));
+        }
+        // ... and the file: 3 wrong passwords from other IPs (file captcha)
+        for (String other : new String[] {"10.0.5.3", "10.0.5.4", "10.0.5.5"}) {
+            mvc.perform(jsonPost("/api/v1/shares/" + code + "/download", "{\"authToken\":\"YmFk\"}").with(ip(other)));
+        }
+
+        mvc.perform(jsonPost("/api/v1/shares/" + code + "/download", "{\"authToken\":\"Z29vZA==\"}").with(ip(ip))
+                        .header("X-Turnstile-Token", "good"))
+                .andExpect(status().isOk());
+        // single-use tokens: Cloudflare must be asked only once for this request
+        org.mockito.Mockito.verify(turnstile, org.mockito.Mockito.times(1)).verify(eq("good"), anyString());
     }
 
     @Test

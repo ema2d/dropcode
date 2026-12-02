@@ -27,6 +27,11 @@ import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.web.ErrorResponseException;
 
+import org.springframework.boot.context.properties.bind.Binder;
+import org.springframework.boot.context.properties.source.MapConfigurationPropertySource;
+
+import com.dropcode.backend.security.AbuseProperties;
+import com.dropcode.backend.security.HumanCheck;
 import com.dropcode.backend.share.ShareDtos.CreateShareRequest;
 import com.dropcode.backend.share.ShareDtos.DownloadRequest;
 import com.dropcode.backend.storage.PresignedUpload;
@@ -36,6 +41,8 @@ import com.dropcode.backend.storage.StorageService;
 class ShareServiceTest {
 
     private static final Instant NOW = Instant.parse("2026-11-28T12:00:00Z");
+    private static final HumanCheck NOT_HUMAN = () -> false;
+    private static final HumanCheck HUMAN = () -> true;
 
     private final ShareRepository repository = mock(ShareRepository.class);
     private final StorageService storage = mock(StorageService.class);
@@ -45,7 +52,9 @@ class ShareServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new ShareService(repository, storage, codes, encoder, Clock.fixed(NOW, ZoneOffset.UTC));
+        AbuseProperties abuse = new Binder(new MapConfigurationPropertySource(Map.of("dropcode.abuse.share-failures-before-captcha", "100")))
+                .bindOrCreate("dropcode.abuse", AbuseProperties.class);
+        service = new ShareService(repository, storage, codes, encoder, Clock.fixed(NOW, ZoneOffset.UTC), abuse);
         when(codes.generate()).thenReturn("AAAAA", "BBBBB", "CCCCC", "DDDDD", "EEEEE", "FFFFF");
         when(codes.normalize(any())).thenAnswer(i -> new CodeGenerator().normalize(i.getArgument(0)));
         when(codes.isValid(any())).thenAnswer(i -> new CodeGenerator().isValid(i.getArgument(0)));
@@ -69,7 +78,7 @@ class ShareServiceTest {
         assertThat(response.code()).isEqualTo("AAAAA");
         assertThat(share.status()).isEqualTo(ShareStatus.PENDING);
         assertThat(share.remaining()).isEqualTo(1);
-        assertThat(share.lifetime()).isEqualTo(Duration.ofHours(24));
+        assertThat(share.lifetime()).isEqualTo(Duration.ofMinutes(15));
         assertThat(share.expiresAt()).isEqualTo(NOW.plus(ShareService.PENDING_TTL));
         assertThat(share.objectKey()).startsWith("objects/").doesNotContain("AAAAA");
         verify(storage).presignUpload(share.objectKey(), 1024, ShareService.UPLOAD_URL_TTL);
@@ -185,7 +194,7 @@ class ShareServiceTest {
         when(repository.consumeDownload("AAAAA", NOW.plus(ShareService.OBJECT_DELETE_GRACE)))
                 .thenReturn(OptionalInt.of(0));
 
-        var response = service.download("AAAAA", null);
+        var response = service.download("AAAAA", null, NOT_HUMAN);
 
         assertThat(response.url()).isEqualTo(URI.create("https://r2/get"));
         assertThat(response.fileKey()).isEqualTo("key");
@@ -198,8 +207,8 @@ class ShareServiceTest {
         when(repository.find("AAAAA")).thenReturn(Optional.of(share(ShareStatus.READY, true)));
         when(encoder.matches("bad", "argon-hash")).thenReturn(false);
 
-        assertStatus(() -> service.download("AAAAA", new DownloadRequest("bad")), HttpStatus.UNAUTHORIZED);
-        assertStatus(() -> service.download("AAAAA", null), HttpStatus.UNAUTHORIZED);
+        assertStatus(() -> service.download("AAAAA", new DownloadRequest("bad"), NOT_HUMAN), HttpStatus.UNAUTHORIZED);
+        assertStatus(() -> service.download("AAAAA", null, NOT_HUMAN), HttpStatus.UNAUTHORIZED);
         verify(repository, never()).consumeDownload(any(), any());
     }
 
@@ -208,8 +217,52 @@ class ShareServiceTest {
         when(repository.find("AAAAA")).thenReturn(Optional.of(share(ShareStatus.READY, false)));
         when(repository.consumeDownload(any(), any())).thenReturn(OptionalInt.empty());
 
-        assertStatus(() -> service.download("AAAAA", null), HttpStatus.NOT_FOUND);
+        assertStatus(() -> service.download("AAAAA", null, NOT_HUMAN), HttpStatus.NOT_FOUND);
         verify(storage, never()).presignDownload(any(), any());
+    }
+
+    // ---- wrong passwords on one file (all IPs together) ----
+
+    @Test
+    void wrongPassword_isCountedOnTheFile() {
+        when(repository.find("AAAAA")).thenReturn(Optional.of(share(ShareStatus.READY, true)));
+        when(encoder.matches("bad", "argon-hash")).thenReturn(false);
+
+        assertStatus(() -> service.download("AAAAA", new DownloadRequest("bad"), NOT_HUMAN), HttpStatus.UNAUTHORIZED);
+
+        verify(repository).recordFailedAttempt("AAAAA");
+    }
+
+    @Test
+    void manyWrongPasswordsOnAFile_requireTurnstile_butNeverLockIt() {
+        when(repository.find("AAAAA")).thenReturn(Optional.of(withFailures(share(ShareStatus.READY, true), 100)));
+        when(encoder.matches("good", "argon-hash")).thenReturn(true);
+        when(repository.consumeDownload(any(), any())).thenReturn(OptionalInt.of(0));
+
+        // No proof of a human: stopped before the password is even checked or counted
+        assertStatus(() -> service.download("AAAAA", new DownloadRequest("good"), NOT_HUMAN), HttpStatus.FORBIDDEN);
+        verify(encoder, never()).matches(any(), any());
+        verify(repository, never()).recordFailedAttempt(any());
+
+        // A human with the right password still gets the file
+        assertThat(service.download("AAAAA", new DownloadRequest("good"), HUMAN).url()).isNotNull();
+    }
+
+    @Test
+    void belowTheThreshold_noTurnstileIsAsked() {
+        when(repository.find("AAAAA")).thenReturn(Optional.of(withFailures(share(ShareStatus.READY, true), 99)));
+        when(encoder.matches("good", "argon-hash")).thenReturn(true);
+        when(repository.consumeDownload(any(), any())).thenReturn(OptionalInt.of(0));
+
+        HumanCheck mustNotBeAsked = () -> {
+            throw new AssertionError("Turnstile checked below the threshold");
+        };
+        assertThat(service.download("AAAAA", new DownloadRequest("good"), mustNotBeAsked).url()).isNotNull();
+    }
+
+    private static Share withFailures(Share s, int failures) {
+        return new Share(s.code(), s.objectKey(), s.size(), s.status(), s.remaining(), s.passwordProtected(),
+                s.authHash(), s.salt(), s.encMeta(), s.fileKey(), failures, s.lifetime(), s.expiresAt());
     }
 
     private static CreateShareRequest unprotected(long size, Integer downloads, String expiry) {

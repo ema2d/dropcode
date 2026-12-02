@@ -1,0 +1,12 @@
+# Production profile (Railway: SPRING_PROFILES_ACTIVE=prod)
+
+logging:
+  structured:
+    # One JSON object per line (Elastic Common Schema): searchable in Railway's log view,
+    # includes the request id from the MDC and the access log's key-value pairs.
+    format:
+      console: ecs
+    ecs:
+      service:
+        name: dropcode-api
+        environment: production

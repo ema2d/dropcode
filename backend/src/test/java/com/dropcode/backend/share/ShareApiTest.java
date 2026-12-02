@@ -86,7 +86,10 @@ class ShareApiTest {
         mvc.perform(get("/api/v1/shares/{code}", code.toLowerCase()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.protected").value(false))
-                .andExpect(jsonPath("$.size").value(1234));
+                .andExpect(jsonPath("$.size").value(1234))
+                // unprotected: the page can show the file name before downloading
+                .andExpect(jsonPath("$.encMeta").value("ZW5jTWV0YQ=="))
+                .andExpect(jsonPath("$.fileKey").value("ZmlsZUtleQ=="));
 
         mvc.perform(post("/api/v1/shares/{code}/download", code))
                 .andExpect(status().isOk())
@@ -110,7 +113,10 @@ class ShareApiTest {
 
         mvc.perform(get("/api/v1/shares/{code}", code))
                 .andExpect(jsonPath("$.protected").value(true))
-                .andExpect(jsonPath("$.salt").value("c2FsdA=="));
+                .andExpect(jsonPath("$.salt").value("c2FsdA=="))
+                // protected: no encrypted name, so nobody can test passwords against it offline
+                .andExpect(jsonPath("$.encMeta").doesNotExist())
+                .andExpect(jsonPath("$.fileKey").doesNotExist());
 
         mvc.perform(post("/api/v1/shares/{code}/download", code))
                 .andExpect(status().isUnauthorized())

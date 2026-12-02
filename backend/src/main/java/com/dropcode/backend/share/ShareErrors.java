@@ -26,6 +26,12 @@ final class ShareErrors {
                 "The password for this share is not correct.");
     }
 
+    /** Same code as the per-IP check, so the frontend shows Turnstile and retries. */
+    static ErrorResponseException captchaRequired() {
+        return Problems.of(HttpStatus.FORBIDDEN, "CAPTCHA_REQUIRED", "Verification required",
+                "This file has had many wrong password attempts. Complete the verification and try again.");
+    }
+
     static ErrorResponseException conflict(String detail) {
         return Problems.of(HttpStatus.CONFLICT, "UPLOAD_NOT_FINISHED", "Upload not finished", detail);
     }

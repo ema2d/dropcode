@@ -23,7 +23,7 @@ final class ShareDtos {
 
     /**
      * @param downloads 1, 3, 5 or 10 (default 1)
-     * @param expiry    "10m", "1h", "24h" or "7d" (default "24h")
+     * @param expiry    "15m", "1h", "24h" or "7d" (default "15m")
      * @param authToken protected only: last 32 bytes of the PBKDF2 output (Base64)
      * @param salt      protected only: PBKDF2 salt (Base64)
      * @param fileKey   unprotected only: random AES key (Base64)
@@ -48,12 +48,21 @@ final class ShareDtos {
     record CompleteShareResponse(String code, Instant expiresAt, int downloadsLeft) {
     }
 
-    /** {@code salt} is public: the downloader needs it to derive the key from the password. */
+    /**
+     * {@code salt} is public: the downloader needs it to derive the key from the password.
+     * <p>
+     * {@code encMeta} + {@code fileKey} let the page show the file name before downloading, and are
+     * sent <b>only for unprotected shares</b> (anyone with the code can download those anyway).
+     * For protected shares they stay null: the encrypted name would let someone with the code test
+     * passwords offline, with no rate limit, so the name is shown only after a real download.
+     */
     record ShareInfoResponse(
             @JsonProperty("protected") boolean passwordProtected,
             long size,
             Instant expiresAt,
-            String salt) {
+            String salt,
+            String encMeta,
+            String fileKey) {
     }
 
     record DownloadRequest(@Size(max = 128) @Pattern(regexp = BASE64) String authToken) {

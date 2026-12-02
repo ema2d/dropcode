@@ -157,6 +157,23 @@ class ShareRepositoryTest {
         assertThat(repository.find("ABC23")).isEmpty();
     }
 
+    @Test
+    void recordFailedAttempt_countsAndKeepsTheTtl() {
+        repository.createIfAbsent(pendingShare("ABC23", "objects/1"), PENDING_TTL);
+
+        assertThat(repository.recordFailedAttempt("ABC23")).isEqualTo(1);
+        assertThat(repository.recordFailedAttempt("ABC23")).isEqualTo(2);
+
+        assertThat(repository.find("ABC23")).map(Share::failedAttempts).contains(2);
+        assertThat(redis.getExpire(ShareRepository.key("ABC23"), TimeUnit.SECONDS)).isPositive();
+    }
+
+    @Test
+    void recordFailedAttempt_neverRecreatesAMissingShare() {
+        assertThat(repository.recordFailedAttempt("GONE2")).isZero();
+        assertThat(redis.hasKey(ShareRepository.key("GONE2"))).isFalse();
+    }
+
     private static Share pendingShare(String code, String objectKey) {
         return new Share(code, objectKey, 1024, ShareStatus.PENDING, 1, false,
                 null, null, "ZW5jTWV0YQ==", "ZmlsZUtleQ==", 0, Duration.ofHours(24), expiresIn15Minutes());

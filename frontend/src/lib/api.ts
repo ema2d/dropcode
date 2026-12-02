@@ -19,6 +19,7 @@ export type ErrorCode =
   | 'TRY_AGAIN'
   | 'RATE_LIMITED'
   | 'CAPTCHA_REQUIRED'
+  | 'INTERNAL_ERROR'
   | 'NETWORK'
   | 'UNKNOWN'
 
@@ -26,23 +27,26 @@ export class ApiError extends Error {
   readonly status: number
   readonly code: ErrorCode
   readonly retryAfterSeconds?: number
+  /** The backend's X-Request-Id: shown to the user on unexpected errors so they can report it. */
+  readonly requestId?: string
 
-  constructor(status: number, code: ErrorCode, message: string, retryAfterSeconds?: number) {
+  constructor(status: number, code: ErrorCode, message: string, retryAfterSeconds?: number, requestId?: string) {
     super(message)
     this.name = 'ApiError'
     this.status = status
     this.code = code
     this.retryAfterSeconds = retryAfterSeconds
+    this.requestId = requestId
   }
 }
 
 const KNOWN_CODES: ReadonlySet<string> = new Set([
   'SHARE_NOT_FOUND', 'INVALID_REQUEST', 'WRONG_PASSWORD', 'UPLOAD_NOT_FINISHED',
-  'TRY_AGAIN', 'RATE_LIMITED', 'CAPTCHA_REQUIRED',
+  'TRY_AGAIN', 'RATE_LIMITED', 'CAPTCHA_REQUIRED', 'INTERNAL_ERROR',
 ])
 
 export async function toApiError(response: Response): Promise<ApiError> {
-  let body: { code?: string; detail?: string; retryAfterSeconds?: number } = {}
+  let body: { code?: string; detail?: string; retryAfterSeconds?: number; requestId?: string } = {}
   try {
     body = await response.json()
   } catch {
@@ -53,7 +57,8 @@ export async function toApiError(response: Response): Promise<ApiError> {
     : response.status === 400 ? 'INVALID_REQUEST' : 'UNKNOWN'
   const retryHeader = Number(response.headers.get('Retry-After'))
   const retryAfter = body.retryAfterSeconds ?? (Number.isFinite(retryHeader) && retryHeader > 0 ? retryHeader : undefined)
-  return new ApiError(response.status, code, body.detail ?? response.statusText, retryAfter)
+  const requestId = body.requestId ?? response.headers.get('X-Request-Id') ?? undefined
+  return new ApiError(response.status, code, body.detail ?? response.statusText, retryAfter, requestId)
 }
 
 async function call<T>(path: string, init: RequestInit = {}, turnstileToken?: string): Promise<T> {

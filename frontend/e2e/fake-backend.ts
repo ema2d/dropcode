@@ -114,7 +114,15 @@ export class FakeBackend {
       })
     }
 
-    return json(route, 200, { protected: share.protected, size: share.size, expiresAt, salt: share.salt })
+    // like the real API: the encrypted name and key only for shares without a password
+    return json(route, 200, {
+      protected: share.protected,
+      size: share.size,
+      expiresAt,
+      salt: share.salt,
+      encMeta: share.protected ? undefined : share.encMeta,
+      fileKey: share.protected ? undefined : share.fileKey,
+    })
   }
 
   private async handleR2(route: Route) {
