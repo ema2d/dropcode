@@ -47,6 +47,14 @@ public class AbuseGuard {
         enforce("rl:owner:m:" + ip, MINUTE, props.ownerRequestsPerMinute());
     }
 
+    public void checkReport(String ip) {
+        enforce("rl:report:h:" + ip, HOUR, props.reportsPerHour());
+    }
+
+    public void checkAdmin(String ip) {
+        enforce("rl:admin:m:" + ip, MINUTE, props.adminRequestsPerMinute());
+    }
+
     public void checkLookup(String ip) {
         enforce("rl:lookup:m:" + ip, MINUTE, props.lookupsPerMinute());
         enforce("rl:lookup:h:" + ip, HOUR, props.lookupsPerHour());

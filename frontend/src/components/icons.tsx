@@ -152,3 +152,17 @@ export const XLogoIcon = ({ size = 20, ...p }: SVGProps<SVGSVGElement> & { size?
     <path d="M17.75 3h3.07l-6.7 7.66L22 21h-6.17l-4.83-6.32L5.47 21H2.4l7.17-8.2L2 3h6.33l4.37 5.78L17.75 3zm-1.08 16.17h1.7L7.4 4.74H5.58l11.09 14.43z" />
   </svg>
 )
+
+export const FlagIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M5 21V4" />
+    <path d="M5 4h11l-2 4 2 4H5" />
+  </Icon>
+)
+
+export const BackIcon = (p: IconProps) => (
+  // points "back": left in English, flipped to the right in Arabic
+  <Icon {...p} className={`rtl:-scale-x-100 ${p.className ?? ''}`}>
+    <path d="M15 18l-6-6 6-6" />
+  </Icon>
+)

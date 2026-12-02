@@ -8,6 +8,8 @@ export type OwnerStatus = Required<Schemas['OwnerStatusResponse']>
 export type CompleteShareResponse = Required<Schemas['CompleteShareResponse']>
 export type ShareInfo = Schemas['ShareInfoResponse']
 export type DownloadResponse = Schemas['DownloadResponse']
+export type ReportRequest = Schemas['ReportRequest']
+export type ReportReason = ReportRequest['reason']
 
 export const API_URL: string = (import.meta.env.VITE_API_URL ?? 'http://localhost:8080').replace(/\/$/, '')
 
@@ -98,6 +100,11 @@ export const api = {
   /** The uploader deletes the share before it expires. */
   deleteShare: async (code: string, ownerToken: string) => {
     await send(sharePath(code), { method: 'DELETE', headers: { 'X-Owner-Token': ownerToken } })
+  },
+
+  /** "Report a file": stored for review, never deletes anything by itself. */
+  report: async (body: ReportRequest) => {
+    await send('/api/v1/reports', { method: 'POST', body: JSON.stringify(body) })
   },
 
   download: (code: string, authToken?: string, turnstileToken?: string) =>

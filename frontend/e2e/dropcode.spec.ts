@@ -172,3 +172,36 @@ test.describe('Arabic', () => {
     await expect(page.getByRole('tab', { name: 'Send' })).toBeVisible()
   })
 })
+
+test('the footer leads to the terms and the privacy page', async ({ page }) => {
+  await page.goto('/')
+  await page.getByRole('contentinfo').getByRole('link', { name: 'Terms' }).click()
+  await expect(page).toHaveURL(/\/legal\/terms$/)
+  await expect(page.getByRole('heading', { level: 1, name: 'Terms of use' })).toBeVisible()
+
+  await page.getByRole('contentinfo').getByRole('link', { name: 'Privacy' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Privacy' })).toBeVisible()
+
+  await page.getByRole('link', { name: 'Back to Dropcode' }).click()
+  await expect(page.getByRole('tab', { name: 'Send' })).toBeVisible()
+})
+
+test('a receiver can report a file; the code is filled in for them', async ({ page }) => {
+  const code = await sendFile(page)
+  await page.goto(`/${code}`)
+  await page.getByRole('link', { name: 'Report this file' }).click()
+
+  await expect(page.getByRole('heading', { level: 1, name: 'Report a file' })).toBeVisible()
+  await expect(page.getByLabel('File code')).toHaveValue(code)
+  const send = page.getByRole('button', { name: 'Send report' })
+  await expect(send).toBeDisabled() // no reason picked yet
+
+  await page.getByText('Scam or phishing').click()
+  await page.getByLabel('Details (optional)').fill('asks for my bank login')
+  await send.click()
+
+  await expect(page.getByText('Thanks, we got your report')).toBeVisible()
+  expect(backend.reports).toEqual([{ code, reason: 'SCAM', details: 'asks for my bank login' }])
+  // a report never deletes the file by itself
+  expect(backend.shares.has(code)).toBe(true)
+})

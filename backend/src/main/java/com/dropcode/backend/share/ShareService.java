@@ -166,15 +166,29 @@ class ShareService {
     void deleteNow(String rawCode, String ownerToken) {
         String code = parse(rawCode);
         requireOwner(code, ownerToken);
+        deleteShareAndObject(code);
+    }
+
+    /**
+     * Admin removal after a report: no owner token needed (the caller passed AdminAuth).
+     *
+     * @return false if there was no such share (already expired or used up)
+     */
+    boolean adminDelete(String rawCode) {
+        return deleteShareAndObject(parse(rawCode));
+    }
+
+    private boolean deleteShareAndObject(String code) {
         Instant now = now();
-        repository.deleteNow(code, now).ifPresent(objectKey -> {
+        return repository.deleteNow(code, now).map(objectKey -> {
             try {
                 storage.delete(objectKey);
                 repository.removeFromExpiryIndexIfDue(objectKey, now);
             } catch (RuntimeException e) {
                 log.warn("Could not delete {} right away; the cleanup job will retry", objectKey, e);
             }
-        });
+            return true;
+        }).orElse(false);
     }
 
     private void requireOwner(String code, String ownerToken) {

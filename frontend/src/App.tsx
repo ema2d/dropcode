@@ -1,23 +1,54 @@
 import { useEffect, useState } from 'react'
 import { DownloadPage } from './components/DownloadPage'
 import { InfoSections } from './components/InfoSections'
-import { Logo } from './components/Logo'
+import { LegalPage } from './components/LegalPage'
 import { MyFiles } from './components/MyFiles'
+import { ReportPage } from './components/ReportPage'
+import { SiteFooter, SiteHeader } from './components/SiteChrome'
 import { UploadPage } from './components/UploadPage'
 import { useI18n } from './i18n/I18nProvider'
-import { useMyFiles } from './lib/my-files'
+import { legalTexts } from './legal/content'
+import { pageFromPath, type Page } from './lib/route'
 import { codeFromPath } from './lib/share-code'
 import { takeSharedFile } from './lib/shared-file'
 
 type Mode = 'send' | 'receive'
 
 export function App() {
-  const { t, locale, toggleLang } = useI18n()
+  const [page] = useState(() => pageFromPath(window.location.pathname))
+  return page ? <SubPage page={page} /> : <Home />
+}
+
+/** Terms, privacy and "Report a file": same header and footer, the page in between. */
+function SubPage({ page }: { page: Page }) {
+  const { t, lang } = useI18n()
+  const title = page === 'report' ? t('reportTitle') : legalTexts[page][lang].title
+
+  useEffect(() => {
+    document.title = `${title} · Dropcode`
+  }, [title])
+
+  return (
+    <div className="flex min-h-dvh flex-col">
+      <SiteHeader home={false} />
+      <main className="flex-1">
+        {page === 'report' ? (
+          <ReportPage initialCode={new URLSearchParams(window.location.search).get('code') ?? undefined} />
+        ) : (
+          <LegalPage doc={page} />
+        )}
+      </main>
+      <SiteFooter />
+    </div>
+  )
+}
+
+function Home() {
+  const { t } = useI18n()
   // Deep link: dropcode.app/ABC23 opens Receive with the code filled in
   const [deepLinkCode] = useState(() => codeFromPath(window.location.pathname) ?? undefined)
   const [mode, setMode] = useState<Mode>(deepLinkCode ? 'receive' : 'send')
   const [sharedFile, setSharedFile] = useState<File | null>(null)
-  const myFiles = useMyFiles()
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search)
@@ -33,33 +64,7 @@ export function App() {
 
   return (
     <div className="min-h-dvh">
-      <header className="mx-auto flex max-w-6xl items-center justify-between px-5 pt-5 md:px-10 md:pt-7">
-        <Logo />
-        <nav className="flex items-center gap-1">
-          {myFiles.length > 0 && (
-            <a href="#my-files" className="flex h-10 items-center gap-1.5 rounded-full px-3 text-sm font-medium text-muted hover:bg-card hover:text-ink">
-              {t('myFilesLink')}
-              <span className="grid min-w-5 place-items-center rounded-full bg-ink px-1.5 text-xs font-semibold text-paper">
-                {new Intl.NumberFormat(locale).format(myFiles.length)}
-              </span>
-            </a>
-          )}
-          <a href="#about" className="hidden h-10 items-center rounded-full px-3 text-sm font-medium text-muted hover:bg-card hover:text-ink sm:flex">
-            {t('aboutLink')}
-          </a>
-          <a href="#contact" className="hidden h-10 items-center rounded-full px-3 text-sm font-medium text-muted hover:bg-card hover:text-ink sm:flex">
-            {t('contactLink')}
-          </a>
-          <button
-            type="button"
-            onClick={toggleLang}
-            aria-label={t('switchLanguageLabel')}
-            className="h-10 rounded-full px-3 text-sm font-medium text-muted hover:bg-card hover:text-ink"
-          >
-            {t('switchLanguage')}
-          </button>
-        </nav>
-      </header>
+      <SiteHeader home />
 
       {/* The tool: centred on every screen, with room to breathe; scroll for the rest */}
       <main className="mx-auto flex min-h-[calc(100dvh-4.5rem)] w-full max-w-[32rem] flex-col items-center px-5 pb-6 pt-8 md:pt-12">
