@@ -46,6 +46,7 @@ Add a widget for `example.com` (mode *Managed*). You get a **site key** (fronten
    | `TURNSTILE_SECRET_KEY` | secret from step 2 |
    | `TRUST_CLOUDFLARE_HEADER` | `true` (required: `api.example.com` must be proxied by Cloudflare, orange cloud) |
    | `ADMIN_TOKEN` | output of `openssl rand -hex 32` (turns on the admin endpoints for reports; leave unset to keep them off) |
+   | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | Telegram alert for every new report (see below; both unset = no alerts) |
 
    `JAVA_TOOL_OPTIONS=-XX:MaxRAMPercentage=75` is already set in the Dockerfile.
 4. Settings → Networking → **Custom domain** `api.example.com`, then add the CNAME Railway shows in Cloudflare DNS.
@@ -62,27 +63,31 @@ With `SPRING_PROFILES_ACTIVE=prod`, every log line is one JSON object (Elastic C
 - Every response has an `X-Request-Id` header. Unexpected errors show its first 8 characters to the user as "Ref", so a user report leads straight to the matching log lines.
 - The access log masks share codes (`/api/v1/shares/*****`) and records no IP addresses.
 
-### Reports ("Report a file")
+### Admin dashboard (runs on your computer only)
 
-Reports never delete anything by themselves. Each one logs a `WARN` line `New report <id> (<reason>)`. Review them from your Terminal (replace the token with your `ADMIN_TOKEN`):
+The dashboard (stats, reports, delete a file) is never deployed. Run it from the Terminal in `frontend/`:
+
+```bash
+ADMIN_API_URL=https://api.example.com npm run admin
+```
+
+Open http://127.0.0.1:5174 and paste your `ADMIN_TOKEN`. The dashboard's own dev server forwards `/api/` to the API, so no CORS rule is needed and the page exists only on your machine. Without `ADMIN_API_URL` it talks to the local backend (`http://localhost:8080`).
+
+- Reports never delete anything by themselves. Each one logs `WARN New report <id> (<reason>)`.
+- A missing or wrong token answers 404. Ten wrong tokens from one IP in 15 minutes block that IP for the rest of the window; correct use is never limited.
+- Stats are daily totals only (`stats:day:YYYY-MM-DD`, kept ~400 days, Asia/Riyadh days): no codes, IPs or names.
+
+Without the dashboard, the same calls work with curl:
 
 ```bash
 curl -H "X-Admin-Token: your-admin-token" https://api.example.com/api/v1/admin/reports
 ```
 
-Delete a reported file right away (204 = deleted, 404 = already gone):
+### Telegram alerts for reports
 
-```bash
-curl -X DELETE -H "X-Admin-Token: your-admin-token" https://api.example.com/api/v1/admin/shares/ABC23
-```
-
-Dismiss a handled report by its `id`:
-
-```bash
-curl -X DELETE -H "X-Admin-Token: your-admin-token" https://api.example.com/api/v1/admin/reports/1796248771593-0
-```
-
-A missing or wrong token answers 404, and admin calls are limited to 10 per minute per IP.
+1. In Telegram, open **@BotFather** → `/newbot` → pick a name. Copy the token it gives you: that is `TELEGRAM_BOT_TOKEN`.
+2. Send any message to your new bot, then open `https://api.telegram.org/bot<token>/getUpdates` in your browser and copy `"chat":{"id": ...}`: that is `TELEGRAM_CHAT_ID`.
+3. Set both in Railway. Every new report sends you a message (plain text, at most 20 per hour in total; reports beyond that are still stored).
 
 ## 4. Cloudflare Pages (dashboard → Workers & Pages → Create → Pages → Connect to Git)
 

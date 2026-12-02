@@ -123,6 +123,14 @@ class ReportApiTest {
     }
 
     @Test
+    void admin_normalUseIsNeverLimited() throws Exception {
+        for (int i = 0; i < 30; i++) {
+            mvc.perform(get("/api/v1/admin/reports").header("X-Admin-Token", ADMIN_TOKEN).with(ip("10.1.6.1")))
+                    .andExpect(status().isOk());
+        }
+    }
+
+    @Test
     void admin_tokenGuessingIsRateLimited() throws Exception {
         for (int i = 0; i < 10; i++) {
             mvc.perform(get("/api/v1/admin/reports").header("X-Admin-Token", "guess" + i).with(ip("10.1.4.1")));

@@ -7,7 +7,6 @@ import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
-import com.dropcode.backend.security.AbuseGuard;
 import com.dropcode.backend.security.AdminAuth;
 import com.dropcode.backend.security.ClientIpResolver;
 
@@ -18,13 +17,11 @@ import jakarta.servlet.http.HttpServletRequest;
 class ShareAdminController {
 
     private final ShareService service;
-    private final AbuseGuard guard;
     private final AdminAuth admin;
     private final ClientIpResolver ips;
 
-    ShareAdminController(ShareService service, AbuseGuard guard, AdminAuth admin, ClientIpResolver ips) {
+    ShareAdminController(ShareService service, AdminAuth admin, ClientIpResolver ips) {
         this.service = service;
-        this.guard = guard;
         this.admin = admin;
         this.ips = ips;
     }
@@ -33,8 +30,7 @@ class ShareAdminController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void delete(@PathVariable String code,
             @RequestHeader(name = AdminAuth.HEADER, required = false) String token, HttpServletRequest http) {
-        guard.checkAdmin(ips.resolve(http));
-        admin.require(token);
+        admin.require(token, ips.resolve(http));
         if (!service.adminDelete(code)) {
             throw ShareErrors.notFound();
         }

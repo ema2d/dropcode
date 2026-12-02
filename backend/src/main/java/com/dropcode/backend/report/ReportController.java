@@ -22,6 +22,8 @@ import com.dropcode.backend.security.AbuseGuard;
 import com.dropcode.backend.security.AdminAuth;
 import com.dropcode.backend.security.ClientIpResolver;
 import com.dropcode.backend.share.CodeGenerator;
+import com.dropcode.backend.stats.Stats;
+import com.dropcode.backend.stats.Stats.Metric;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
@@ -40,14 +42,18 @@ class ReportController {
     private final AbuseGuard guard;
     private final AdminAuth admin;
     private final ClientIpResolver ips;
+    private final TelegramNotifier telegram;
+    private final Stats stats;
 
     ReportController(ReportRepository reports, CodeGenerator codes, AbuseGuard guard, AdminAuth admin,
-            ClientIpResolver ips) {
+            ClientIpResolver ips, TelegramNotifier telegram, Stats stats) {
         this.reports = reports;
         this.codes = codes;
         this.guard = guard;
         this.admin = admin;
         this.ips = ips;
+        this.telegram = telegram;
+        this.stats = stats;
     }
 
     /**
@@ -62,16 +68,21 @@ class ReportController {
         if (!codes.isValid(code)) {
             throw Problems.of(HttpStatus.BAD_REQUEST, "INVALID_REQUEST", "Invalid request", "This is not a valid code.");
         }
-        String id = reports.add(code, request.reason(), trim(request.details()), trim(request.contact()));
+        String details = trim(request.details());
+        String contact = trim(request.contact());
+        String id = reports.add(code, request.reason(), details, contact);
+        stats.count(Metric.REPORTS);
         // WARN so it stands out in the logs; the code itself stays out of the logs
         log.warn("New report {} ({})", id, request.reason());
+        if (telegram.enabled() && guard.allowReportAlert()) {
+            telegram.newReport(code, request.reason(), details, contact);
+        }
     }
 
     @GetMapping("/api/v1/admin/reports")
     List<ReportView> list(@RequestParam(defaultValue = "100") int limit,
             @RequestHeader(name = AdminAuth.HEADER, required = false) String token, HttpServletRequest http) {
-        guard.checkAdmin(ips.resolve(http));
-        admin.require(token);
+        admin.require(token, ips.resolve(http));
         return reports.latest(Math.clamp(limit, 1, ReportRepository.MAX_REPORTS));
     }
 
@@ -80,8 +91,7 @@ class ReportController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void dismiss(@PathVariable String id,
             @RequestHeader(name = AdminAuth.HEADER, required = false) String token, HttpServletRequest http) {
-        guard.checkAdmin(ips.resolve(http));
-        admin.require(token);
+        admin.require(token, ips.resolve(http));
         if (!id.matches("\\d{1,20}-\\d{1,20}") || !reports.delete(id)) {
             throw Problems.of(HttpStatus.NOT_FOUND, "NOT_FOUND", "Not found", "No report with this id.");
         }

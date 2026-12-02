@@ -17,6 +17,8 @@ import org.slf4j.LoggerFactory;
 
 import com.dropcode.backend.security.AbuseProperties;
 import com.dropcode.backend.security.HumanCheck;
+import com.dropcode.backend.stats.Stats;
+import com.dropcode.backend.stats.Stats.Metric;
 import com.dropcode.backend.share.ShareDtos.CompleteShareResponse;
 import com.dropcode.backend.share.ShareDtos.CreateShareRequest;
 import com.dropcode.backend.share.ShareDtos.CreateShareResponse;
@@ -51,15 +53,17 @@ class ShareService {
     private final PasswordEncoder authTokenEncoder;
     private final Clock clock;
     private final AbuseProperties abuse;
+    private final Stats stats;
 
     ShareService(ShareRepository repository, StorageService storage, CodeGenerator codes,
-            PasswordEncoder authTokenEncoder, Clock clock, AbuseProperties abuse) {
+            PasswordEncoder authTokenEncoder, Clock clock, AbuseProperties abuse, Stats stats) {
         this.repository = repository;
         this.storage = storage;
         this.codes = codes;
         this.authTokenEncoder = authTokenEncoder;
         this.clock = clock;
         this.abuse = abuse;
+        this.stats = stats;
     }
 
     CreateShareResponse create(CreateShareRequest request) {
@@ -111,6 +115,11 @@ class ShareService {
         if (!repository.markReady(code, expiresAt)) {
             throw ShareErrors.notFound();
         }
+        stats.count(Metric.UPLOADS);
+        stats.add(Metric.UPLOADED_BYTES, share.size());
+        if (share.passwordProtected()) {
+            stats.count(Metric.PROTECTED_UPLOADS);
+        }
         return new CompleteShareResponse(code, expiresAt, share.remaining());
     }
 
@@ -131,6 +140,7 @@ class ShareService {
         if (share.passwordProtected()) {
             // Guessing spread over many IPs: the file is never locked, but bots stop here
             if (share.failedAttempts() >= abuse.shareFailuresBeforeCaptcha() && !human.passed()) {
+                stats.count(Metric.CAPTCHAS);
                 throw ShareErrors.captchaRequired();
             }
             String token = request == null ? null : request.authToken();
@@ -147,6 +157,7 @@ class ShareService {
         }
 
         URI url = storage.presignDownload(share.objectKey(), DOWNLOAD_URL_TTL);
+        stats.count(Metric.DOWNLOADS);
         return new DownloadResponse(url, share.encMeta(), share.fileKey(), left.getAsInt());
     }
 
@@ -166,7 +177,9 @@ class ShareService {
     void deleteNow(String rawCode, String ownerToken) {
         String code = parse(rawCode);
         requireOwner(code, ownerToken);
-        deleteShareAndObject(code);
+        if (deleteShareAndObject(code)) {
+            stats.count(Metric.OWNER_DELETES);
+        }
     }
 
     /**
@@ -175,7 +188,11 @@ class ShareService {
      * @return false if there was no such share (already expired or used up)
      */
     boolean adminDelete(String rawCode) {
-        return deleteShareAndObject(parse(rawCode));
+        boolean deleted = deleteShareAndObject(parse(rawCode));
+        if (deleted) {
+            stats.count(Metric.ADMIN_DELETES);
+        }
+        return deleted;
     }
 
     private boolean deleteShareAndObject(String code) {

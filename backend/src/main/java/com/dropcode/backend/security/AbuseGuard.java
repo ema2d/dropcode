@@ -7,6 +7,8 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.ErrorResponseException;
 
 import com.dropcode.backend.common.Problems;
+import com.dropcode.backend.stats.Stats;
+import com.dropcode.backend.stats.Stats.Metric;
 
 /**
  * Per-IP abuse protection for the share API.
@@ -28,11 +30,13 @@ public class AbuseGuard {
     private final RateLimiter limiter;
     private final TurnstileVerifier turnstile;
     private final AbuseProperties props;
+    private final Stats stats;
 
-    AbuseGuard(RateLimiter limiter, TurnstileVerifier turnstile, AbuseProperties props) {
+    AbuseGuard(RateLimiter limiter, TurnstileVerifier turnstile, AbuseProperties props, Stats stats) {
         this.limiter = limiter;
         this.turnstile = turnstile;
         this.props = props;
+        this.stats = stats;
     }
 
     public void checkCreate(String ip) {
@@ -51,8 +55,16 @@ public class AbuseGuard {
         enforce("rl:report:h:" + ip, HOUR, props.reportsPerHour());
     }
 
-    public void checkAdmin(String ip) {
-        enforce("rl:admin:m:" + ip, MINUTE, props.adminRequestsPerMinute());
+    /** Too many wrong admin tokens from this IP: wait, even with the right one. */
+    public void checkAdminFailures(String ip) {
+        String key = "rl:adminfail:" + ip;
+        if (limiter.count(key) >= props.adminFailuresPer15Minutes()) {
+            throw tooMany(key);
+        }
+    }
+
+    public void recordAdminFailure(String ip) {
+        limiter.hit("rl:adminfail:" + ip, QUARTER_HOUR);
     }
 
     public void checkLookup(String ip) {
@@ -72,6 +84,7 @@ public class AbuseGuard {
             return;
         }
         if (!human.passed()) {
+            stats.count(Metric.CAPTCHAS);
             throw Problems.of(HttpStatus.FORBIDDEN, "CAPTCHA_REQUIRED", "Verification required",
                     "Too many unknown codes. Complete the verification and try again.");
         }
@@ -100,7 +113,16 @@ public class AbuseGuard {
         }
     }
 
+    /**
+     * Telegram alerts for new reports, all IPs together: a flood of reports must not turn
+     * into a flood of messages on the admin's phone.
+     */
+    public boolean allowReportAlert() {
+        return limiter.hit("rl:alert:h", HOUR) <= props.reportAlertsPerHour();
+    }
+
     private ErrorResponseException tooMany(String key) {
+        stats.count(Metric.RATE_LIMITED);
         Duration retryAfter = limiter.retryAfter(key);
         ErrorResponseException e = Problems.of(HttpStatus.TOO_MANY_REQUESTS, "RATE_LIMITED", "Too many requests",
                 "Please wait before trying again.");

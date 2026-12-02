@@ -10,7 +10,8 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  *                              download of that file needs Turnstile. Stops guessing spread over many IPs
  *                              without ever locking the file for the people it was shared with.
  * @param reportsPerHour        "Report a file" submissions per IP and hour: enough for a real report, too few to spam.
- * @param adminRequestsPerMinute admin calls per IP and minute, so the admin token cannot be guessed quickly.
+ * @param reportAlertsPerHour   Telegram alerts per hour for all reports together; extra reports are still stored.
+ * @param adminFailuresPer15Minutes wrong admin tokens per IP before that IP waits; correct use is never limited.
  * @param trustCloudflareHeader read the client IP from {@code CF-Connecting-IP}. Enable only when
  *                              every request reaches the app through Cloudflare, otherwise clients
  *                              could fake their IP.
@@ -27,7 +28,8 @@ public record AbuseProperties(
         @DefaultValue("100") int shareFailuresBeforeCaptcha,
         @DefaultValue("60") int ownerRequestsPerMinute,
         @DefaultValue("5") int reportsPerHour,
-        @DefaultValue("10") int adminRequestsPerMinute,
+        @DefaultValue("10") int adminFailuresPer15Minutes,
+        @DefaultValue("20") int reportAlertsPerHour,
         @DefaultValue("false") boolean trustCloudflareHeader,
         @DefaultValue(AbuseProperties.TURNSTILE_TEST_SECRET) String turnstileSecretKey) {
 

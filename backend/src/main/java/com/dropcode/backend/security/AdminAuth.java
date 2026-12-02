@@ -24,21 +24,33 @@ public class AdminAuth {
     public static final int MIN_TOKEN_LENGTH = 32;
 
     private final byte[] expectedDigest;
+    private final AbuseGuard guard;
 
-    AdminAuth(@Value("${dropcode.admin.token:}") String token) {
+    AdminAuth(@Value("${dropcode.admin.token:}") String token, AbuseGuard guard) {
         this.expectedDigest = token == null || token.isBlank() ? null : sha256(token);
+        this.guard = guard;
     }
 
     public boolean enabled() {
         return expectedDigest != null;
     }
 
-    public void require(String presented) {
-        // Compare digests in constant time: the time taken reveals nothing about the token
-        if (!enabled() || presented == null || presented.length() > 512
-                || !MessageDigest.isEqual(expectedDigest, sha256(presented))) {
+    /**
+     * Only wrong tokens count towards the limit: using the dashboard normally is never blocked,
+     * guessing the token is.
+     */
+    public void require(String presented, String ip) {
+        guard.checkAdminFailures(ip);
+        if (!matches(presented)) {
+            guard.recordAdminFailure(ip);
             throw notFound();
         }
+    }
+
+    boolean matches(String presented) {
+        // Compare digests in constant time: the time taken reveals nothing about the token
+        return enabled() && presented != null && presented.length() <= 512
+                && MessageDigest.isEqual(expectedDigest, sha256(presented));
     }
 
     private static ErrorResponseException notFound() {

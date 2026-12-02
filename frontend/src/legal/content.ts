@@ -123,16 +123,20 @@ const privacyAr: LegalText = {
       body: ['نستخدم عنوان IP مؤقتاً عشان نحمي الخدمة من الإساءة، مثل تخمين الأكواد. يبقى في عدادات تنحذف لحالها خلال ساعة أو أقل، وما نكتبه في سجلاتنا.'],
     },
     {
+      title: 'الإحصائيات',
+      body: ['نعدّ أرقام إجمالية لكل يوم، مثل كم ملف انرفع وكم تحميل صار والحجم الكلي. ما فيها أكواد ولا أسماء ملفات ولا عناوين IP، فما تنربط بأي شخص. تنحذف لحالها بعد حوالي سنة.'],
+    },
+    {
       title: '"ملفاتي"',
       body: ['قائمة "ملفاتي" محفوظة في متصفحك بس. ما توصلنا، وتنمسح لو مسحت بيانات المتصفح.'],
     },
     {
       title: 'البلاغات',
-      body: ['لو بلّغت عن ملف نحفظ الكود والسبب والتفاصيل، ووسيلة تواصل لو كتبتها. نحذف البلاغ بعد ما نراجعه.'],
+      body: ['لو بلّغت عن ملف نحفظ الكود والسبب والتفاصيل، ووسيلة تواصل لو كتبتها. نحذف البلاغ بعد ما نراجعه. ونفس المعلومات توصلنا كتنبيه على تيليجرام عشان نراجع بسرعة.'],
     },
     {
       title: 'خدمات نعتمد عليها',
-      body: ['Cloudflare: تخزين الملفات المشفّرة (R2) والتحقق إنك مو روبوت (Turnstile) واستضافة الموقع. Railway: استضافة الخادم وقاعدة البيانات المؤقتة. هذي الشركات تشوف عنوان IP لما يوصلها طلبك، وتتعامل معه حسب سياسات الخصوصية حقتها.'],
+      body: ['Cloudflare: تخزين الملفات المشفّرة (R2) والتحقق إنك مو روبوت (Turnstile) واستضافة الموقع. Railway: استضافة الخادم وقاعدة البيانات المؤقتة. Telegram: تنبيهات البلاغات. هذي الشركات تشوف عنوان IP لما يوصلها طلبك، وتتعامل معه حسب سياسات الخصوصية حقتها.'],
     },
     {
       title: 'تواصل معنا',
@@ -170,16 +174,20 @@ const privacyEn: LegalText = {
       body: ['We use your IP address briefly to protect the service from abuse, such as guessing codes. It lives in counters that delete themselves within an hour, and it is never written to our own logs.'],
     },
     {
+      title: 'Statistics',
+      body: ['We count daily totals, such as how many files were uploaded, how many downloads happened and the total size. They hold no codes, file names or IP addresses, so they cannot be tied to anyone. They delete themselves after about a year.'],
+    },
+    {
       title: '"My files"',
       body: ['The "My files" list is stored in your browser only. It never reaches us and is gone if you clear your browser data.'],
     },
     {
       title: 'Reports',
-      body: ['If you report a file we keep the code, the reason, the details, and a way to reach you if you give one. We delete the report once it is reviewed.'],
+      body: ['If you report a file we keep the code, the reason, the details, and a way to reach you if you give one. We delete the report once it is reviewed. The same details reach us as a Telegram alert so we can act quickly.'],
     },
     {
       title: 'Services we rely on',
-      body: ['Cloudflare: storage for the encrypted files (R2), the bot check (Turnstile) and website hosting. Railway: hosting for the server and the temporary database. These companies see your IP address when your request reaches them and handle it under their own privacy policies.'],
+      body: ['Cloudflare: storage for the encrypted files (R2), the bot check (Turnstile) and website hosting. Railway: hosting for the server and the temporary database. Telegram: report alerts. These companies see your IP address when your request reaches them and handle it under their own privacy policies.'],
     },
     {
       title: 'Contact',
