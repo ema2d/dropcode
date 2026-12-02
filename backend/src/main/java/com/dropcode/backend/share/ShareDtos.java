@@ -48,12 +48,21 @@ final class ShareDtos {
     record CompleteShareResponse(String code, Instant expiresAt, int downloadsLeft) {
     }
 
-    /** {@code salt} is public: the downloader needs it to derive the key from the password. */
+    /**
+     * {@code salt} is public: the downloader needs it to derive the key from the password.
+     * <p>
+     * {@code encMeta} + {@code fileKey} let the page show the file name before downloading, and are
+     * sent <b>only for unprotected shares</b> (anyone with the code can download those anyway).
+     * For protected shares they stay null: the encrypted name would let someone with the code test
+     * passwords offline, with no rate limit, so the name is shown only after a real download.
+     */
     record ShareInfoResponse(
             @JsonProperty("protected") boolean passwordProtected,
             long size,
             Instant expiresAt,
-            String salt) {
+            String salt,
+            String encMeta,
+            String fileKey) {
     }
 
     record DownloadRequest(@Size(max = 128) @Pattern(regexp = BASE64) String authToken) {

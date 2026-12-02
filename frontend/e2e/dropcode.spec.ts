@@ -74,12 +74,12 @@ test('password-protected file: the key never leaves the browser', async ({ page 
   expect(backend.shares.get(code)!.remaining).toBe(2)
 })
 
-test('typing a code in the Receive tab', async ({ page }) => {
+test('typing a code in Receive shows the real file name', async ({ page }) => {
   const code = await sendFile(page)
   await page.goto('/')
   await page.getByRole('tab', { name: 'Receive' }).click()
-  await page.getByLabel('Character 1').pressSequentially(code.toLowerCase())
-  await expect(page.getByText('A file is waiting for you')).toBeVisible()
+  await page.getByLabel('Code', { exact: true }).pressSequentially(code.toLowerCase())
+  await expect(page.getByText('hello.txt')).toBeVisible()
 })
 
 test('shows the human check when the API asks for it, then retries', async ({ page }) => {
@@ -90,7 +90,7 @@ test('shows the human check when the API asks for it, then retries', async ({ pa
   await expect(page.getByText('Confirm you are human to continue.')).toBeVisible()
   await page.getByRole('button', { name: 'I am human' }).click()
 
-  await expect(page.getByText('A file is waiting for you')).toBeVisible()
+  await expect(page.getByText('hello.txt')).toBeVisible()
   expect(backend.turnstileTokens).toEqual(['fake-turnstile-token'])
 })
 
@@ -102,28 +102,24 @@ test('rejects files over 30 MB before uploading anything', async ({ page }) => {
     buffer: Buffer.alloc(30 * 1024 * 1024),
   })
   await expect(page.getByRole('alert')).toHaveText('The file is larger than 30 MB.')
-  await expect(page.getByRole('button', { name: 'Get code', exact: true })).toBeDisabled()
+  // the file was refused, so there is nothing to send: no options, no Get code button
+  await expect(page.getByRole('button', { name: 'Get code', exact: true })).toHaveCount(0)
   expect(backend.shares.size).toBe(0)
 })
 
-test('Why Dropcode opens with four reasons and closes with Escape', async ({ page }) => {
+test('scrolling down explains why and how', async ({ page }) => {
   await page.goto('/')
-  await page.getByRole('button', { name: 'Why Dropcode' }).click()
-  const dialog = page.getByRole('dialog', { name: 'Why Dropcode' })
-  await expect(dialog).toBeVisible()
-  await expect(dialog.getByRole('listitem')).toHaveCount(4)
-  await expect(dialog.getByText('Any device, no app')).toBeVisible()
-  await page.keyboard.press('Escape')
-  await expect(dialog).toBeHidden()
-  // focus goes back to the button that opened it
-  await expect(page.getByRole('button', { name: 'Why Dropcode' })).toBeFocused()
+  await page.getByRole('link', { name: 'Learn more' }).click()
+  await expect(page.getByRole('heading', { name: 'Why Dropcode' })).toBeInViewport()
+  await expect(page.getByRole('heading', { name: 'How it works' })).toBeVisible()
+  await expect(page.getByText('Any device, no app')).toBeVisible()
 })
 
 test('copy buttons confirm with a check', async ({ page, context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write'])
   const code = await sendFile(page)
   await page.getByRole('button', { name: 'Copy', exact: true }).click()
-  await expect(page.getByRole('button', { name: 'Copied' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Copied', exact: true })).toBeVisible()
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(code)
 })
 

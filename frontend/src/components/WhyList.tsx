@@ -14,13 +14,13 @@ const REASONS: ReadonlyArray<{ icon: ReactNode; title: Key; text: Key }> = [
 export function WhyList({ columns = 1 }: { columns?: 1 | 2 }) {
   const { t } = useI18n()
   return (
-    <ul className={`grid gap-x-8 gap-y-5 ${columns === 2 ? 'sm:grid-cols-2' : ''}`}>
+    <ul className={`grid gap-x-10 gap-y-8 ${columns === 2 ? 'sm:grid-cols-2 xl:grid-cols-4' : ''}`}>
       {REASONS.map((r) => (
-        <li key={r.title} className="flex gap-3.5">
-          <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-accent-soft text-ink">{r.icon}</span>
+        <li key={r.title} className={`flex gap-4 ${columns === 2 ? 'xl:flex-col' : ''}`}>
+          <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-accent-soft text-ink">{r.icon}</span>
           <span>
-            <span className="block font-bold leading-snug">{t(r.title)}</span>
-            <span className="mt-1 block text-sm leading-relaxed text-muted">{t(r.text)}</span>
+            <span className="block text-lg font-bold leading-snug">{t(r.title)}</span>
+            <span className="mt-1.5 block leading-relaxed text-muted">{t(r.text)}</span>
           </span>
         </li>
       ))}

@@ -71,6 +71,19 @@ describe('DownloadPage', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1)
   })
 
+  it('shows the real file name before downloading (unprotected)', async () => {
+    const { key, fileKey } = await generateFileKey()
+    const encMeta = await encryptMeta(key, { name: 'holiday-photos.zip', type: 'application/zip' })
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => json(200, { protected: false, size: 2048, expiresAt: '2030-01-01T00:00:00Z', encMeta, fileKey })),
+    )
+
+    renderPage('ABC23')
+
+    expect(await screen.findByText('holiday-photos.zip')).toBeInTheDocument()
+  })
+
   it('shows a generic message for unknown codes', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => json(404, { code: 'SHARE_NOT_FOUND' })))
 

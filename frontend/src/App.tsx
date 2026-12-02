@@ -1,8 +1,6 @@
 import { useEffect, useState } from 'react'
-import { AboutSheet } from './components/AboutSheet'
 import { DownloadPage } from './components/DownloadPage'
-import { InfoIcon } from './components/icons'
-import { Intro } from './components/Intro'
+import { InfoSections } from './components/InfoSections'
 import { Logo } from './components/Logo'
 import { UploadPage } from './components/UploadPage'
 import { useI18n } from './i18n/I18nProvider'
@@ -17,7 +15,6 @@ export function App() {
   const [deepLinkCode] = useState(() => codeFromPath(window.location.pathname) ?? undefined)
   const [mode, setMode] = useState<Mode>(deepLinkCode ? 'receive' : 'send')
   const [sharedFile, setSharedFile] = useState<File | null>(null)
-  const [aboutOpen, setAboutOpen] = useState(false)
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search)
@@ -32,10 +29,13 @@ export function App() {
   }, [])
 
   return (
-    <div className="mx-auto flex min-h-dvh w-full max-w-[28rem] flex-col px-5 pb-10 pt-5 md:max-w-[36rem] md:px-8 md:pt-8 lg:max-w-6xl lg:px-10 xl:max-w-7xl xl:px-16">
-      <header className="flex items-center justify-between">
+    <div className="min-h-dvh">
+      <header className="mx-auto flex max-w-6xl items-center justify-between px-5 pt-5 md:px-10 md:pt-7">
         <Logo />
-        <div className="flex items-center gap-1">
+        <nav className="flex items-center gap-1">
+          <a href="#about" className="hidden h-10 items-center rounded-full px-3 text-sm font-medium text-muted hover:bg-card hover:text-ink sm:flex">
+            {t('aboutLink')}
+          </a>
           <button
             type="button"
             onClick={toggleLang}
@@ -44,47 +44,39 @@ export function App() {
           >
             {t('switchLanguage')}
           </button>
-          <button
-            type="button"
-            onClick={() => setAboutOpen(true)}
-            aria-label={t('howItWorks')}
-            aria-haspopup="dialog"
-            className="grid size-10 place-items-center rounded-full text-muted hover:bg-card hover:text-ink"
-          >
-            <InfoIcon size={22} />
-          </button>
-        </div>
+        </nav>
       </header>
 
-      {/* Phone: the tool only. Tablet: headline above the tool. Laptop+: idea and tool side by side. */}
-      <div className="flex flex-1 flex-col md:mt-14 lg:mt-0 lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,30rem)] lg:items-start lg:gap-16 lg:pt-[max(4rem,12vh)] xl:grid-cols-[minmax(0,1fr)_minmax(0,32rem)] xl:gap-24">
-        <Intro />
-
-        <div className="mt-8 md:mt-12 lg:mt-0 lg:min-h-[32rem]">
-          <nav role="tablist" className="grid grid-cols-2 rounded-2xl bg-sunk p-1">
-            {(['send', 'receive'] as const).map((id) => (
-              <button
-                key={id}
-                type="button"
-                role="tab"
-                aria-selected={mode === id}
-                onClick={() => setMode(id)}
-                className={`h-11 rounded-xl text-[0.95rem] font-medium lg:h-12 ${
-                  mode === id ? 'bg-ink text-paper' : 'text-muted hover:text-ink'
-                }`}
-              >
-                {t(id)}
-              </button>
-            ))}
-          </nav>
-
-          <main className="mt-6">
-            {mode === 'send' ? <UploadPage sharedFile={sharedFile} /> : <DownloadPage initialCode={deepLinkCode} />}
-          </main>
+      {/* The tool: centred on every screen, with room to breathe; scroll for the rest */}
+      <main className="mx-auto flex min-h-[calc(100dvh-4.5rem)] w-full max-w-[32rem] flex-col items-center px-5 pb-6 pt-8 md:pt-12">
+        <div role="tablist" className="grid w-full max-w-xs grid-cols-2 rounded-2xl bg-sunk p-1">
+          {(['send', 'receive'] as const).map((id) => (
+            <button
+              key={id}
+              type="button"
+              role="tab"
+              aria-selected={mode === id}
+              onClick={() => setMode(id)}
+              className={`h-11 rounded-xl text-[0.95rem] font-medium ${mode === id ? 'bg-ink text-paper' : 'text-muted hover:text-ink'}`}
+            >
+              {t(id)}
+            </button>
+          ))}
         </div>
-      </div>
 
-      {aboutOpen && <AboutSheet onClose={() => setAboutOpen(false)} />}
+        <div className="flex w-full flex-1 flex-col justify-center py-10">
+          {mode === 'send' ? <UploadPage sharedFile={sharedFile} /> : <DownloadPage initialCode={deepLinkCode} />}
+        </div>
+
+        <a href="#about" className="flex flex-col items-center gap-1 text-sm font-medium text-muted hover:text-ink">
+          {t('learnMore')}
+          <svg aria-hidden width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="animate-bob">
+            <path d="M6 9l6 6 6-6" />
+          </svg>
+        </a>
+      </main>
+
+      <InfoSections />
     </div>
   )
 }

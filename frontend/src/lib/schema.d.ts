@@ -122,6 +122,8 @@ export interface components {
             /** Format: date-time */
             expiresAt?: string;
             salt?: string;
+            encMeta?: string;
+            fileKey?: string;
         };
     };
     responses: never;

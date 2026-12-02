@@ -25,3 +25,10 @@ export function saveBlob(data: ArrayBuffer, name: string, type: string) {
   a.remove()
   setTimeout(() => URL.revokeObjectURL(url), 10_000)
 }
+
+/** Expiry for people: just the time when it is today ("4:01 AM"), otherwise a short date and time. */
+export function formatExpiry(iso: string, locale: string, now: Date = new Date()): string {
+  const date = new Date(iso)
+  const sameDay = date.toDateString() === now.toDateString()
+  return new Intl.DateTimeFormat(locale, sameDay ? { timeStyle: 'short' } : { dateStyle: 'medium', timeStyle: 'short' }).format(date)
+}

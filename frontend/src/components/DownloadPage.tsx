@@ -2,9 +2,10 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { useI18n } from '../i18n/I18nProvider'
 import { ApiError, api, fetchEncryptedFile, type ShareInfo } from '../lib/api'
 import { fromBase64 } from '../lib/base64'
-import { decryptBytes, decryptMeta, deriveFromPassword, importFileKey } from '../lib/crypto'
-import { formatBytes, formatDateTime, saveBlob } from '../lib/format'
+import { decryptBytes, decryptMeta, deriveFromPassword, importFileKey, type FileMeta } from '../lib/crypto'
+import { formatBytes, formatExpiry, saveBlob } from '../lib/format'
 import { CodeInput } from './CodeInput'
+import { HeroCircle } from './HeroCircle'
 import { ClockIcon, EyeIcon, EyeOffIcon, FileIcon, LockIcon } from './icons'
 import { DoneArt } from './illustrations'
 import { Alert, PrimaryButton } from './ui'
@@ -13,9 +14,23 @@ import { useCaptcha } from './useCaptcha'
 type Phase =
   | { kind: 'enter' }
   | { kind: 'lookup' }
-  | { kind: 'found'; code: string; info: ShareInfo }
-  | { kind: 'downloading'; code: string; info: ShareInfo; step: 'downloading' | 'decrypting' }
+  | { kind: 'found'; code: string; info: ShareInfo; meta?: FileMeta }
+  | { kind: 'downloading'; code: string; info: ShareInfo; meta?: FileMeta; step: 'downloading' | 'decrypting' }
   | { kind: 'done'; name: string }
+
+/**
+ * Unprotected shares send their encrypted name and key with the lookup, so the name can be shown
+ * before anything is downloaded. Protected shares do not (see ShareInfoResponse): the name appears
+ * after the download.
+ */
+async function readName(info: ShareInfo): Promise<FileMeta | undefined> {
+  if (info.protected || !info.encMeta || !info.fileKey) return undefined
+  try {
+    return await decryptMeta(await importFileKey(info.fileKey), info.encMeta)
+  } catch {
+    return undefined
+  }
+}
 
 export function DownloadPage({ initialCode }: { initialCode?: string }) {
   const { t, locale, errorText } = useI18n()
@@ -43,7 +58,7 @@ export function DownloadPage({ initialCode }: { initialCode?: string }) {
     setPhase({ kind: 'lookup' })
     try {
       const info = await withCaptcha((token) => api.info(code, token))
-      setPhase({ kind: 'found', code, info })
+      setPhase({ kind: 'found', code, info, meta: await readName(info) })
     } catch (e) {
       setError(errorText(e))
       setErrorKey((k) => k + 1)
@@ -53,9 +68,9 @@ export function DownloadPage({ initialCode }: { initialCode?: string }) {
 
   async function download() {
     if (phase.kind !== 'found') return
-    const { code, info } = phase
+    const { code, info, meta: knownMeta } = phase
     setError(undefined)
-    setPhase({ kind: 'downloading', code, info, step: 'downloading' })
+    setPhase({ kind: 'downloading', code, info, meta: knownMeta, step: 'downloading' })
     try {
       let key: CryptoKey | undefined
       let authToken: string | undefined
@@ -68,7 +83,7 @@ export function DownloadPage({ initialCode }: { initialCode?: string }) {
       key ??= await importFileKey(grant.fileKey ?? '')
       const encrypted = await fetchEncryptedFile(grant.url ?? '')
 
-      setPhase({ kind: 'downloading', code, info, step: 'decrypting' })
+      setPhase({ kind: 'downloading', code, info, meta: knownMeta, step: 'decrypting' })
       let plain: ArrayBuffer
       let meta
       try {
@@ -82,7 +97,7 @@ export function DownloadPage({ initialCode }: { initialCode?: string }) {
     } catch (e) {
       setError(e instanceof ApiError ? errorText(e) : t('decryptFailed'))
       // Wrong password: stay on the file so the user can try again
-      setPhase(e instanceof ApiError && e.code === 'WRONG_PASSWORD' ? { kind: 'found', code, info } : { kind: 'enter' })
+      setPhase(e instanceof ApiError && e.code === 'WRONG_PASSWORD' ? { kind: 'found', code, info, meta: knownMeta } : { kind: 'enter' })
     }
   }
 
@@ -97,10 +112,12 @@ export function DownloadPage({ initialCode }: { initialCode?: string }) {
   return (
     <section className="space-y-4">
       {(phase.kind === 'enter' || phase.kind === 'lookup') && (
-        <div className="animate-rise rounded-3xl border border-line bg-card px-4 pb-7 pt-6 text-center">
-          <h2 className="mb-5 font-bold">{t('enterCode')}</h2>
-          <CodeInput key={inputKey} initialCode={initialCode} errorKey={errorKey} disabled={phase.kind === 'lookup'} onComplete={lookUp} />
-          <p className="mt-4 h-5 text-sm text-muted" aria-live="polite">
+        <div className="animate-rise">
+          <HeroCircle direction="down" label={t('receive')} hint={t('receiveHint')} />
+          <div className="mt-8">
+            <CodeInput key={inputKey} initialCode={initialCode} errorKey={errorKey} disabled={phase.kind === 'lookup'} onComplete={lookUp} />
+          </div>
+          <p className="mt-3 h-5 text-center text-sm text-muted" aria-live="polite">
             {phase.kind === 'lookup' ? t('lookingUp') : ''}
           </p>
         </div>
@@ -113,19 +130,21 @@ export function DownloadPage({ initialCode }: { initialCode?: string }) {
               <FileIcon size={22} />
             </span>
             <span className="min-w-0 flex-1">
-              <span className="block font-bold">{t('fileReady')}</span>
+              <span className="block truncate font-bold" dir="auto">
+                {phase.meta?.name ?? (phase.info.protected ? t('protectedTitle') : t('fileReady'))}
+              </span>
               <span className="mt-0.5 flex flex-wrap items-center gap-x-3 text-sm text-muted">
                 <bdi dir="ltr">{formatBytes(phase.info.size ?? 0, locale)}</bdi>
                 {phase.info.expiresAt && (
                   <span className="flex items-center gap-1">
                     <ClockIcon size={14} />
-                    {formatDateTime(phase.info.expiresAt, locale)}
+                    {formatExpiry(phase.info.expiresAt, locale)}
                   </span>
                 )}
               </span>
             </span>
           </div>
-          <div className="perforation" />
+          <div className="border-t border-line" />
           <div className="space-y-3 p-5">
             {phase.info.protected && (
               <div className="relative">

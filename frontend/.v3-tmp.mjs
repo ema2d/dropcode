@@ -1,0 +1,23 @@
+import { chromium } from '@playwright/test'
+const [, , out, w, h, lang] = process.argv
+const W = Number(w), H = Number(h)
+const browser = await chromium.launch()
+const ctx = await browser.newContext({ viewport: { width: W, height: H } })
+await ctx.addInitScript((l) => localStorage.setItem('lang', l), lang)
+const page = await ctx.newPage()
+const L = (a, e) => (lang === 'ar' ? a : e)
+const shot = async (name, full = false) => { await page.waitForTimeout(800); await page.screenshot({ path: `${out}/v3-${lang}-${W}-${name}.png`, fullPage: full }) }
+await page.goto('http://localhost:5173/'); await page.evaluate(() => document.fonts.ready)
+console.log(`${lang} ${W}: overflowX=${await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)}`)
+await shot('home'); await shot('home-full', true)
+await page.getByTestId('file-input').setInputFiles({ name: L('تقرير-المشروع.pdf', 'project-report.pdf'), mimeType: 'application/pdf', buffer: Buffer.from('x'.repeat(240000)) })
+await shot('file')
+await page.getByRole('button', { name: L('اطلع الكود', 'Get code'), exact: true }).click()
+await page.getByTestId('share-code').waitFor()
+await shot('result')
+const code = (await page.getByTestId('share-code').textContent()).trim()
+await page.goto('http://localhost:5173/'); await page.getByRole('tab').nth(1).click(); await shot('receive')
+await page.goto(`http://localhost:5173/${code}`)
+await page.getByRole('button', { name: L('تحميل', 'Download'), exact: true }).waitFor()
+await shot('found')
+await browser.close()

@@ -109,7 +109,9 @@ class ShareService {
 
     ShareInfoResponse info(String rawCode) {
         Share share = findReady(rawCode);
-        return new ShareInfoResponse(share.passwordProtected(), share.size(), share.expiresAt(), share.salt());
+        boolean open = !share.passwordProtected();
+        return new ShareInfoResponse(share.passwordProtected(), share.size(), share.expiresAt(), share.salt(),
+                open ? share.encMeta() : null, open ? share.fileKey() : null);
     }
 
     /**
