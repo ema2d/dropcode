@@ -42,7 +42,20 @@ final class ShareDtos {
     record UploadTarget(URI url, Map<String, String> headers, Instant expiresAt) {
     }
 
-    record CreateShareResponse(String code, UploadTarget upload) {
+    /**
+     * @param ownerToken secret for the uploader's device only: lets it see the share's status and
+     *                   delete it early. The server keeps just its SHA-256 hash.
+     */
+    record CreateShareResponse(String code, UploadTarget upload, String ownerToken) {
+    }
+
+    /** What the uploader sees about their own share. */
+    record OwnerStatusResponse(
+            ShareStatus status,
+            long size,
+            Instant expiresAt,
+            int downloadsLeft,
+            @JsonProperty("protected") boolean passwordProtected) {
     }
 
     record CompleteShareResponse(String code, Instant expiresAt, int downloadsLeft) {

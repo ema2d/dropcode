@@ -62,6 +62,22 @@ export interface paths {
         get: operations["info"];
         put?: never;
         post?: never;
+        delete: operations["deleteNow"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/shares/{code}/owner": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ownerStatus"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -87,6 +103,7 @@ export interface components {
         CreateShareResponse: {
             code?: string;
             upload?: components["schemas"]["UploadTarget"];
+            ownerToken?: string;
         };
         UploadTarget: {
             /** Format: uri */
@@ -124,6 +141,17 @@ export interface components {
             salt?: string;
             encMeta?: string;
             fileKey?: string;
+        };
+        OwnerStatusResponse: {
+            /** @enum {string} */
+            status?: "PENDING" | "READY";
+            /** Format: int64 */
+            size?: number;
+            /** Format: date-time */
+            expiresAt?: string;
+            /** Format: int32 */
+            downloadsLeft?: number;
+            protected?: boolean;
         };
     };
     responses: never;
@@ -230,6 +258,52 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ShareInfoResponse"];
+                };
+            };
+        };
+    };
+    deleteNow: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Owner-Token"?: string;
+            };
+            path: {
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ownerStatus: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Owner-Token"?: string;
+            };
+            path: {
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["OwnerStatusResponse"];
                 };
             };
         };

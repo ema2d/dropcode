@@ -68,12 +68,12 @@ class ShareServiceTest {
 
     @Test
     void create_storesPendingShareWithDefaults() {
-        when(repository.createIfAbsent(any(), any())).thenReturn(true);
+        when(repository.createIfAbsent(any(), any(), any())).thenReturn(true);
 
         var response = service.create(unprotected(1024, null, null));
 
         ArgumentCaptor<Share> saved = ArgumentCaptor.forClass(Share.class);
-        verify(repository).createIfAbsent(saved.capture(), eq(ShareService.PENDING_TTL));
+        verify(repository).createIfAbsent(saved.capture(), eq(ShareService.PENDING_TTL), any());
         Share share = saved.getValue();
         assertThat(response.code()).isEqualTo("AAAAA");
         assertThat(share.status()).isEqualTo(ShareStatus.PENDING);
@@ -86,20 +86,20 @@ class ShareServiceTest {
 
     @Test
     void create_retriesWithNewCodeOnCollision() {
-        when(repository.createIfAbsent(any(), any())).thenReturn(false, false, true);
+        when(repository.createIfAbsent(any(), any(), any())).thenReturn(false, false, true);
 
         var response = service.create(unprotected(10, 3, "7d"));
 
         assertThat(response.code()).isEqualTo("CCCCC");
-        verify(repository, times(3)).createIfAbsent(any(), any());
+        verify(repository, times(3)).createIfAbsent(any(), any(), any());
     }
 
     @Test
     void create_givesUpAfterMaxAttempts() {
-        when(repository.createIfAbsent(any(), any())).thenReturn(false);
+        when(repository.createIfAbsent(any(), any(), any())).thenReturn(false);
 
         assertStatus(() -> service.create(unprotected(10, null, null)), HttpStatus.SERVICE_UNAVAILABLE);
-        verify(repository, times(ShareService.MAX_CODE_ATTEMPTS)).createIfAbsent(any(), any());
+        verify(repository, times(ShareService.MAX_CODE_ATTEMPTS)).createIfAbsent(any(), any(), any());
         verify(storage, never()).presignUpload(any(), anyLong(), any());
     }
 
@@ -111,12 +111,12 @@ class ShareServiceTest {
 
     @Test
     void create_protectedHashesTokenAndNeverStoresPlainToken() {
-        when(repository.createIfAbsent(any(), any())).thenReturn(true);
+        when(repository.createIfAbsent(any(), any(), any())).thenReturn(true);
 
         service.create(new CreateShareRequest(10, null, null, true, "meta", "token", "salt", null));
 
         ArgumentCaptor<Share> saved = ArgumentCaptor.forClass(Share.class);
-        verify(repository).createIfAbsent(saved.capture(), any());
+        verify(repository).createIfAbsent(saved.capture(), any(), any());
         assertThat(saved.getValue().authHash()).isEqualTo("argon-hash");
         assertThat(saved.getValue().fileKey()).isNull();
     }
@@ -132,7 +132,7 @@ class ShareServiceTest {
         // unprotected without fileKey
         assertStatus(() -> service.create(new CreateShareRequest(10, null, null, false, "m", null, null, null)),
                 HttpStatus.BAD_REQUEST);
-        verify(repository, never()).createIfAbsent(any(), any());
+        verify(repository, never()).createIfAbsent(any(), any(), any());
     }
 
     // ---- complete ----
@@ -219,6 +219,66 @@ class ShareServiceTest {
 
         assertStatus(() -> service.download("AAAAA", null, NOT_HUMAN), HttpStatus.NOT_FOUND);
         verify(storage, never()).presignDownload(any(), any());
+    }
+
+    // ---- the uploader's own share ("My files") ----
+
+    @Test
+    void create_givesTheUploaderAnOwnerToken_andStoresOnlyItsHash() {
+        when(repository.createIfAbsent(any(), any(), any())).thenReturn(true);
+
+        var response = service.create(unprotected(10, null, null));
+
+        ArgumentCaptor<String> storedHash = ArgumentCaptor.forClass(String.class);
+        verify(repository).createIfAbsent(any(), any(), storedHash.capture());
+        assertThat(response.ownerToken()).hasSizeGreaterThanOrEqualTo(43);
+        assertThat(storedHash.getValue()).isNotEqualTo(response.ownerToken());
+        assertThat(OwnerTokens.matches(response.ownerToken(), storedHash.getValue())).isTrue();
+    }
+
+    @Test
+    void ownerStatus_needsTheRightToken() {
+        when(repository.ownerHash("AAAAA")).thenReturn(Optional.of(OwnerTokens.hash("owner-secret")));
+        when(repository.find("AAAAA")).thenReturn(Optional.of(share(ShareStatus.READY, false)));
+
+        var status = service.ownerStatus("aaaaa", "owner-secret");
+        assertThat(status.status()).isEqualTo(ShareStatus.READY);
+        assertThat(status.downloadsLeft()).isEqualTo(1);
+
+        assertStatus(() -> service.ownerStatus("AAAAA", "someone-else"), HttpStatus.NOT_FOUND);
+        assertStatus(() -> service.ownerStatus("AAAAA", null), HttpStatus.NOT_FOUND);
+    }
+
+    @Test
+    void deleteNow_removesTheShareAndTheFile() {
+        when(repository.ownerHash("AAAAA")).thenReturn(Optional.of(OwnerTokens.hash("owner-secret")));
+        when(repository.deleteNow("AAAAA", NOW)).thenReturn(Optional.of("objects/x"));
+
+        service.deleteNow("AAAAA", "owner-secret");
+
+        verify(storage).delete("objects/x");
+        verify(repository).removeFromExpiryIndexIfDue("objects/x", NOW);
+    }
+
+    @Test
+    void deleteNow_withAWrongToken_deletesNothing() {
+        when(repository.ownerHash("AAAAA")).thenReturn(Optional.of(OwnerTokens.hash("owner-secret")));
+
+        assertStatus(() -> service.deleteNow("AAAAA", "guess"), HttpStatus.NOT_FOUND);
+        verify(repository, never()).deleteNow(any(), any());
+        verify(storage, never()).delete(any());
+    }
+
+    @Test
+    void deleteNow_whenR2IsDown_stillEndsTheShare_andLeavesTheFileToCleanup() {
+        when(repository.ownerHash("AAAAA")).thenReturn(Optional.of(OwnerTokens.hash("owner-secret")));
+        when(repository.deleteNow("AAAAA", NOW)).thenReturn(Optional.of("objects/x"));
+        org.mockito.Mockito.doThrow(new RuntimeException("R2 down")).when(storage).delete("objects/x");
+
+        service.deleteNow("AAAAA", "owner-secret");
+
+        // the object stays due in expiry:index, so ExpiredObjectCleaner deletes it later
+        verify(repository, never()).removeFromExpiryIndexIfDue(any(), any());
     }
 
     // ---- wrong passwords on one file (all IPs together) ----

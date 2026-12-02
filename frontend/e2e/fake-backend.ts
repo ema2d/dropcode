@@ -6,8 +6,8 @@ const CODES = ['ABC23', 'XYZ45', 'K7M2Q', 'HJ8PW']
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Methods': 'GET, POST, PUT',
-  'Access-Control-Allow-Headers': 'Content-Type, X-Turnstile-Token',
+  'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE',
+  'Access-Control-Allow-Headers': 'Content-Type, X-Turnstile-Token, X-Owner-Token',
 }
 
 /** Stands in for the Turnstile script: renders a button that "solves" the challenge. */
@@ -34,6 +34,7 @@ interface StoredShare {
   fileKey?: string
   remaining: number
   ready: boolean
+  ownerToken: string
 }
 
 /** In-memory fake of the Dropcode API (same JSON contract), R2 and Turnstile. */
@@ -71,17 +72,36 @@ export class FakeBackend {
         fileKey: body.fileKey,
         remaining: body.downloads ?? 1,
         ready: false,
+        ownerToken: `owner-${code}`,
       })
       return json(route, 201, {
         code,
+        ownerToken: `owner-${code}`,
         upload: { url: `${R2}/objects/${code}`, headers: {}, expiresAt: new Date(Date.now() + 600_000).toISOString() },
       })
     }
 
-    const match = path.match(/^\/api\/v1\/shares\/([^/]+)(\/complete|\/download)?$/)
+    const match = path.match(/^\/api\/v1\/shares\/([^/]+)(\/complete|\/download|\/owner)?$/)
     if (!match) return json(route, 404, { code: 'SHARE_NOT_FOUND' })
     const [, code, action] = match
     const share = this.shares.get(code)
+
+    // My files: the owner token decides, and a wrong one looks like an unknown code
+    if (action === '/owner' || request.method() === 'DELETE') {
+      if (!share || request.headers()['x-owner-token'] !== share.ownerToken) return json(route, 404, { code: 'SHARE_NOT_FOUND' })
+      if (request.method() === 'DELETE') {
+        this.shares.delete(code)
+        this.objects.delete(code)
+        return route.fulfill({ status: 204, headers: CORS })
+      }
+      return json(route, 200, {
+        status: share.ready ? 'READY' : 'PENDING',
+        size: share.size,
+        expiresAt: new Date(Date.now() + 900_000).toISOString(),
+        downloadsLeft: share.remaining,
+        protected: share.protected,
+      })
+    }
 
     if (this.captchaRequired) {
       const token = request.headers()['x-turnstile-token']

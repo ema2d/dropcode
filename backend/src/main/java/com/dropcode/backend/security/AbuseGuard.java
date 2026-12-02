@@ -39,6 +39,14 @@ public class AbuseGuard {
         enforce("rl:create:h:" + ip, HOUR, props.createsPerHour());
     }
 
+    /**
+     * "My files" calls (status, delete) have their own budget: a page listing several files makes
+     * several calls at once, and expired entries answer 404, which must not count as guessing codes.
+     */
+    public void checkOwner(String ip) {
+        enforce("rl:owner:m:" + ip, MINUTE, props.ownerRequestsPerMinute());
+    }
+
     public void checkLookup(String ip) {
         enforce("rl:lookup:m:" + ip, MINUTE, props.lookupsPerMinute());
         enforce("rl:lookup:h:" + ip, HOUR, props.lookupsPerHour());

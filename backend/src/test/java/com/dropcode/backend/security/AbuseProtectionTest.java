@@ -6,7 +6,9 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -182,6 +184,50 @@ class AbuseProtectionTest {
                 .andExpect(status().isOk());
         // single-use tokens: Cloudflare must be asked only once for this request
         org.mockito.Mockito.verify(turnstile, org.mockito.Mockito.times(1)).verify(eq("good"), anyString());
+    }
+
+    @Test
+    void myFiles_ownerCanSeeAndDeleteTheirShare_nobodyElseCan() throws Exception {
+        String body = mvc.perform(jsonPost("/api/v1/shares", UNPROTECTED).with(ip("10.0.6.1")))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        String code = JsonPath.read(body, "$.code");
+        String ownerToken = JsonPath.read(body, "$.ownerToken");
+        mvc.perform(post("/api/v1/shares/{code}/complete", code).with(ip("10.0.6.1"))).andExpect(status().isOk());
+
+        mvc.perform(get("/api/v1/shares/{code}/owner", code).header("X-Owner-Token", ownerToken).with(ip("10.0.6.1")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("READY"))
+                .andExpect(jsonPath("$.downloadsLeft").value(1));
+        mvc.perform(get("/api/v1/shares/{code}/owner", code).header("X-Owner-Token", "not-the-token").with(ip("10.0.6.2")))
+                .andExpect(status().isNotFound());
+        mvc.perform(delete("/api/v1/shares/{code}", code).header("X-Owner-Token", "not-the-token").with(ip("10.0.6.2")))
+                .andExpect(status().isNotFound());
+
+        mvc.perform(delete("/api/v1/shares/{code}", code).header("X-Owner-Token", ownerToken).with(ip("10.0.6.1")))
+                .andExpect(status().isNoContent());
+        mvc.perform(get("/api/v1/shares/{code}", code).with(ip("10.0.6.3"))).andExpect(status().isNotFound());
+        verify(storage).delete(anyString());
+    }
+
+    @Test
+    void myFiles_expiredEntriesDoNotCountAsGuessingCodes() throws Exception {
+        String ip = "10.0.7.1";
+        // a My files page asking about four shares that no longer exist
+        for (int i = 0; i < 4; i++) {
+            mvc.perform(get("/api/v1/shares/ZZZZZ/owner").header("X-Owner-Token", "t").with(ip(ip))).andExpect(status().isNotFound());
+        }
+        // no captcha for this IP: those were not guesses
+        mvc.perform(get("/api/v1/shares/ZZZZZ").with(ip(ip))).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void corsAllowsDeleteWithTheOwnerHeader() throws Exception {
+        mvc.perform(options("/api/v1/shares/ABC23")
+                        .header("Origin", "http://localhost:5173")
+                        .header("Access-Control-Request-Method", "DELETE")
+                        .header("Access-Control-Request-Headers", "X-Owner-Token"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Access-Control-Allow-Methods", containsString("DELETE")));
     }
 
     @Test

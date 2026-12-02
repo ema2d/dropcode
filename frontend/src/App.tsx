@@ -2,19 +2,22 @@ import { useEffect, useState } from 'react'
 import { DownloadPage } from './components/DownloadPage'
 import { InfoSections } from './components/InfoSections'
 import { Logo } from './components/Logo'
+import { MyFiles } from './components/MyFiles'
 import { UploadPage } from './components/UploadPage'
 import { useI18n } from './i18n/I18nProvider'
+import { useMyFiles } from './lib/my-files'
 import { codeFromPath } from './lib/share-code'
 import { takeSharedFile } from './lib/shared-file'
 
 type Mode = 'send' | 'receive'
 
 export function App() {
-  const { t, toggleLang } = useI18n()
+  const { t, locale, toggleLang } = useI18n()
   // Deep link: dropcode.app/ABC23 opens Receive with the code filled in
   const [deepLinkCode] = useState(() => codeFromPath(window.location.pathname) ?? undefined)
   const [mode, setMode] = useState<Mode>(deepLinkCode ? 'receive' : 'send')
   const [sharedFile, setSharedFile] = useState<File | null>(null)
+  const myFiles = useMyFiles()
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search)
@@ -33,6 +36,14 @@ export function App() {
       <header className="mx-auto flex max-w-6xl items-center justify-between px-5 pt-5 md:px-10 md:pt-7">
         <Logo />
         <nav className="flex items-center gap-1">
+          {myFiles.length > 0 && (
+            <a href="#my-files" className="flex h-10 items-center gap-1.5 rounded-full px-3 text-sm font-medium text-muted hover:bg-card hover:text-ink">
+              {t('myFilesLink')}
+              <span className="grid min-w-5 place-items-center rounded-full bg-ink px-1.5 text-xs font-semibold text-paper">
+                {new Intl.NumberFormat(locale).format(myFiles.length)}
+              </span>
+            </a>
+          )}
           <a href="#about" className="hidden h-10 items-center rounded-full px-3 text-sm font-medium text-muted hover:bg-card hover:text-ink sm:flex">
             {t('aboutLink')}
           </a>
@@ -79,6 +90,7 @@ export function App() {
         </a>
       </main>
 
+      <MyFiles />
       <InfoSections />
     </div>
   )

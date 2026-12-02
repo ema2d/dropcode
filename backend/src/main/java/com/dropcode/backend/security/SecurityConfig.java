@@ -47,8 +47,8 @@ class SecurityConfig {
             @Value("${dropcode.cors.allowed-origins}") List<String> allowedOrigins) {
         CorsConfiguration config = new CorsConfiguration();
         config.setAllowedOrigins(allowedOrigins);
-        config.setAllowedMethods(List.of("GET", "POST"));
-        config.setAllowedHeaders(List.of("Content-Type", "X-Turnstile-Token"));
+        config.setAllowedMethods(List.of("GET", "POST", "DELETE"));
+        config.setAllowedHeaders(List.of("Content-Type", "X-Turnstile-Token", "X-Owner-Token"));
         config.setExposedHeaders(List.of("Retry-After", "X-Request-Id"));
         config.setMaxAge(3600L);
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();

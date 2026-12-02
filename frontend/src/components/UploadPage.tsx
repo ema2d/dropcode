@@ -5,6 +5,7 @@ import { api, uploadToStorage, type CompleteShareResponse } from '../lib/api'
 import { toBase64 } from '../lib/base64'
 import { ENCRYPTION_OVERHEAD, deriveFromPassword, encryptBytes, encryptMeta, generateFileKey, randomSalt } from '../lib/crypto'
 import { MAX_FILE_BYTES, formatBytes } from '../lib/format'
+import { addMyFile } from '../lib/my-files'
 import { ClockIcon, CloseIcon, EyeIcon, EyeOffIcon, FileIcon, LockIcon, RepeatIcon, UnlockIcon } from './icons'
 import { HeroCircle } from './HeroCircle'
 import { ShareResult } from './ShareResult'
@@ -94,6 +95,15 @@ export function UploadPage({ sharedFile }: { sharedFile: File | null }) {
 
       setPhase({ kind: 'working', step: 'finishing', progress: 0.97 })
       const result = await withCaptcha((token) => api.complete(created.code, token))
+      addMyFile({
+        code: result.code,
+        ownerToken: created.ownerToken,
+        name: file.name,
+        size: file.size,
+        protected: isProtected,
+        createdAt: Date.now(),
+        expiresAt: result.expiresAt,
+      })
       setPhase({ kind: 'done', result })
     } catch (e) {
       setError(errorText(e))

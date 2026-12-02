@@ -12,6 +12,9 @@ import java.util.UUID;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import com.dropcode.backend.security.AbuseProperties;
 import com.dropcode.backend.security.HumanCheck;
 import com.dropcode.backend.share.ShareDtos.CompleteShareResponse;
@@ -19,6 +22,7 @@ import com.dropcode.backend.share.ShareDtos.CreateShareRequest;
 import com.dropcode.backend.share.ShareDtos.CreateShareResponse;
 import com.dropcode.backend.share.ShareDtos.DownloadRequest;
 import com.dropcode.backend.share.ShareDtos.DownloadResponse;
+import com.dropcode.backend.share.ShareDtos.OwnerStatusResponse;
 import com.dropcode.backend.share.ShareDtos.ShareInfoResponse;
 import com.dropcode.backend.share.ShareDtos.UploadTarget;
 import com.dropcode.backend.storage.PresignedUpload;
@@ -30,6 +34,8 @@ import com.dropcode.backend.storage.StorageService;
  */
 @Service
 class ShareService {
+
+    private static final Logger log = LoggerFactory.getLogger(ShareService.class);
 
     static final Set<Integer> ALLOWED_DOWNLOADS = Set.of(1, 3, 5, 10);
     static final Duration PENDING_TTL = Duration.ofMinutes(15);
@@ -65,6 +71,7 @@ class ShareService {
         String authHash = validateKeys(request);
 
         String objectKey = "objects/" + UUID.randomUUID();
+        String ownerToken = OwnerTokens.newToken();
         Instant uploadDeadline = now().plus(PENDING_TTL);
 
         for (int attempt = 0; attempt < MAX_CODE_ATTEMPTS; attempt++) {
@@ -73,10 +80,10 @@ class ShareService {
                     request.passwordProtected(), authHash, request.salt(), request.encMeta(),
                     request.fileKey(), 0, expiry.duration(), uploadDeadline);
 
-            if (repository.createIfAbsent(share, PENDING_TTL)) {
+            if (repository.createIfAbsent(share, PENDING_TTL, OwnerTokens.hash(ownerToken))) {
                 PresignedUpload upload = storage.presignUpload(objectKey, request.size(), UPLOAD_URL_TTL);
                 return new CreateShareResponse(code, new UploadTarget(upload.url(), upload.headers(),
-                        now().plus(UPLOAD_URL_TTL)));
+                        now().plus(UPLOAD_URL_TTL)), ownerToken);
             }
         }
         // ~28.6M codes: five collisions in a row means the code space is nearly full
@@ -141,6 +148,43 @@ class ShareService {
 
         URI url = storage.presignDownload(share.objectKey(), DOWNLOAD_URL_TTL);
         return new DownloadResponse(url, share.encMeta(), share.fileKey(), left.getAsInt());
+    }
+
+    /** The uploader looks at their own share: status, expiry, downloads left. Wrong token = same 404. */
+    OwnerStatusResponse ownerStatus(String rawCode, String ownerToken) {
+        String code = parse(rawCode);
+        requireOwner(code, ownerToken);
+        Share share = repository.find(code).orElseThrow(ShareErrors::notFound);
+        return new OwnerStatusResponse(share.status(), share.size(), share.expiresAt(), share.remaining(),
+                share.passwordProtected());
+    }
+
+    /**
+     * The uploader deletes their share before it expires: the code stops working at once and the
+     * file is removed from R2 now (or by the cleanup job within minutes if R2 is unreachable).
+     */
+    void deleteNow(String rawCode, String ownerToken) {
+        String code = parse(rawCode);
+        requireOwner(code, ownerToken);
+        Instant now = now();
+        repository.deleteNow(code, now).ifPresent(objectKey -> {
+            try {
+                storage.delete(objectKey);
+                repository.removeFromExpiryIndexIfDue(objectKey, now);
+            } catch (RuntimeException e) {
+                log.warn("Could not delete {} right away; the cleanup job will retry", objectKey, e);
+            }
+        });
+    }
+
+    private void requireOwner(String code, String ownerToken) {
+        boolean owner = repository.ownerHash(code)
+                .map(stored -> OwnerTokens.matches(ownerToken, stored))
+                .orElse(false);
+        if (!owner) {
+            // Unknown code, expired share or wrong token: indistinguishable on purpose
+            throw ShareErrors.notFound();
+        }
     }
 
     /** @return Argon2id hash of the authToken for protected shares, else null */

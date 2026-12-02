@@ -4,6 +4,7 @@ import java.util.function.Supplier;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.web.ErrorResponseException;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -21,6 +22,7 @@ import com.dropcode.backend.share.ShareDtos.CreateShareRequest;
 import com.dropcode.backend.share.ShareDtos.CreateShareResponse;
 import com.dropcode.backend.share.ShareDtos.DownloadRequest;
 import com.dropcode.backend.share.ShareDtos.DownloadResponse;
+import com.dropcode.backend.share.ShareDtos.OwnerStatusResponse;
 import com.dropcode.backend.share.ShareDtos.ShareInfoResponse;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -31,6 +33,7 @@ import jakarta.validation.Valid;
 class ShareController {
 
     static final String TURNSTILE_HEADER = "X-Turnstile-Token";
+    static final String OWNER_HEADER = "X-Owner-Token";
 
     private final ShareService service;
     private final AbuseGuard guard;
@@ -74,6 +77,23 @@ class ShareController {
         guardLookup(ip, human);
         guard.checkPasswordAttempts(ip);
         return recordingFailures(ip, () -> service.download(code, request, human));
+    }
+
+    /** The uploader's own view of a share ("My files"). Wrong token or gone = the usual 404. */
+    @GetMapping("/{code}/owner")
+    OwnerStatusResponse ownerStatus(@PathVariable String code,
+            @RequestHeader(name = OWNER_HEADER, required = false) String ownerToken, HttpServletRequest http) {
+        guard.checkOwner(ips.resolve(http));
+        return service.ownerStatus(code, ownerToken);
+    }
+
+    /** The uploader deletes the share before it expires. */
+    @DeleteMapping("/{code}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void deleteNow(@PathVariable String code,
+            @RequestHeader(name = OWNER_HEADER, required = false) String ownerToken, HttpServletRequest http) {
+        guard.checkOwner(ips.resolve(http));
+        service.deleteNow(code, ownerToken);
     }
 
     private void guardLookup(String ip, HumanCheck human) {

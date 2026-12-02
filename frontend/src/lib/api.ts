@@ -3,7 +3,8 @@ import type { components } from './schema'
 type Schemas = components['schemas']
 export type CreateShareRequest = Schemas['CreateShareRequest']
 export type UploadTarget = Required<Schemas['UploadTarget']>
-export type CreateShareResponse = { code: string; upload: UploadTarget }
+export type CreateShareResponse = { code: string; upload: UploadTarget; ownerToken: string }
+export type OwnerStatus = Required<Schemas['OwnerStatusResponse']>
 export type CompleteShareResponse = Required<Schemas['CompleteShareResponse']>
 export type ShareInfo = Schemas['ShareInfoResponse']
 export type DownloadResponse = Schemas['DownloadResponse']
@@ -61,7 +62,7 @@ export async function toApiError(response: Response): Promise<ApiError> {
   return new ApiError(response.status, code, body.detail ?? response.statusText, retryAfter, requestId)
 }
 
-async function call<T>(path: string, init: RequestInit = {}, turnstileToken?: string): Promise<T> {
+async function send(path: string, init: RequestInit = {}, turnstileToken?: string): Promise<Response> {
   const headers = new Headers(init.headers)
   if (init.body) headers.set('Content-Type', 'application/json')
   if (turnstileToken) headers.set('X-Turnstile-Token', turnstileToken)
@@ -72,7 +73,11 @@ async function call<T>(path: string, init: RequestInit = {}, turnstileToken?: st
     throw new ApiError(0, 'NETWORK', 'Network error')
   }
   if (!response.ok) throw await toApiError(response)
-  return (await response.json()) as T
+  return response
+}
+
+async function call<T>(path: string, init: RequestInit = {}, turnstileToken?: string): Promise<T> {
+  return (await (await send(path, init, turnstileToken)).json()) as T
 }
 
 const sharePath = (code: string) => `/api/v1/shares/${encodeURIComponent(code)}`
@@ -85,6 +90,15 @@ export const api = {
     call<CompleteShareResponse>(`${sharePath(code)}/complete`, { method: 'POST' }, turnstileToken),
 
   info: (code: string, turnstileToken?: string) => call<ShareInfo>(sharePath(code), {}, turnstileToken),
+
+  /** The uploader's own view of a share (My files); needs the owner token from upload time. */
+  ownerStatus: (code: string, ownerToken: string) =>
+    call<OwnerStatus>(`${sharePath(code)}/owner`, { headers: { 'X-Owner-Token': ownerToken } }),
+
+  /** The uploader deletes the share before it expires. */
+  deleteShare: async (code: string, ownerToken: string) => {
+    await send(sharePath(code), { method: 'DELETE', headers: { 'X-Owner-Token': ownerToken } })
+  },
 
   download: (code: string, authToken?: string, turnstileToken?: string) =>
     call<DownloadResponse>(

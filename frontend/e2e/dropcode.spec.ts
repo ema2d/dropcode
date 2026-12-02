@@ -79,7 +79,8 @@ test('typing a code in Receive shows the real file name', async ({ page }) => {
   await page.goto('/')
   await page.getByRole('tab', { name: 'Receive' }).click()
   await page.getByLabel('Character 1').pressSequentially(code.toLowerCase())
-  await expect(page.getByText('hello.txt')).toBeVisible()
+  // scoped to the tool: the same name also appears under My files
+  await expect(page.getByRole('main').getByText('hello.txt')).toBeVisible()
 })
 
 test('shows the human check when the API asks for it, then retries', async ({ page }) => {
@@ -90,7 +91,8 @@ test('shows the human check when the API asks for it, then retries', async ({ pa
   await expect(page.getByText('Confirm you are human to continue.')).toBeVisible()
   await page.getByRole('button', { name: 'I am human' }).click()
 
-  await expect(page.getByText('hello.txt')).toBeVisible()
+  // scoped to the tool: the same name also appears under My files
+  await expect(page.getByRole('main').getByText('hello.txt')).toBeVisible()
   expect(backend.turnstileTokens).toEqual(['fake-turnstile-token'])
 })
 
@@ -126,11 +128,34 @@ test('contact links go to X @eemaddx in a new tab', async ({ page }) => {
   }
 })
 
+test('My files: the upload is listed on this device and can be deleted early', async ({ page }) => {
+  const code = await sendFile(page, { downloads: '3' })
+
+  await page.getByRole('link', { name: /My files/ }).click()
+  const item = page.getByRole('listitem').filter({ hasText: 'hello.txt' })
+  await expect(item).toContainText(code)
+  await expect(item).toContainText('3 downloads left')
+
+  // still listed after a reload: it lives in this browser
+  await page.reload()
+  await expect(page.getByRole('listitem').filter({ hasText: 'hello.txt' })).toBeVisible()
+
+  await page.getByRole('button', { name: 'Delete now' }).click()
+  await page.getByRole('button', { name: 'Delete for good?' }).click()
+  await expect(page.getByText('hello.txt')).toHaveCount(0)
+  expect(backend.shares.has(code)).toBe(false)
+
+  // the code no longer works for anyone
+  await page.goto(`/${code}`)
+  await expect(page.getByRole('alert')).toHaveText('No file found for this code, or it has expired.')
+})
+
 test('copy buttons confirm with a check', async ({ page, context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write'])
   const code = await sendFile(page)
-  await page.getByRole('button', { name: 'Copy', exact: true }).click()
-  await expect(page.getByRole('button', { name: 'Copied', exact: true })).toBeVisible()
+  const tool = page.getByRole('main')
+  await tool.getByRole('button', { name: 'Copy', exact: true }).click()
+  await expect(tool.getByRole('button', { name: 'Copied', exact: true })).toBeVisible()
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(code)
 })
 

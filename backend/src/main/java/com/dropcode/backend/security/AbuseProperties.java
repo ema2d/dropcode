@@ -23,6 +23,7 @@ public record AbuseProperties(
         @DefaultValue("3") int badCodesBeforeCaptcha,
         @DefaultValue("5") int wrongPasswordsPer15Minutes,
         @DefaultValue("100") int shareFailuresBeforeCaptcha,
+        @DefaultValue("60") int ownerRequestsPerMinute,
         @DefaultValue("false") boolean trustCloudflareHeader,
         @DefaultValue(AbuseProperties.TURNSTILE_TEST_SECRET) String turnstileSecretKey) {
 
