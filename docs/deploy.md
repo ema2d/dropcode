@@ -65,6 +65,8 @@ With `SPRING_PROFILES_ACTIVE=prod`, every log line is one JSON object (Elastic C
 
 ### Admin dashboard (runs on your computer only)
 
+Step by step in Arabic, including how to create the admin token: [admin.md](admin.md).
+
 The dashboard (stats, reports, delete a file) is never deployed. Run it from the Terminal in `frontend/`:
 
 ```bash
