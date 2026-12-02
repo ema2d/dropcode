@@ -78,7 +78,7 @@ class ShareServiceTest {
         assertThat(response.code()).isEqualTo("AAAAA");
         assertThat(share.status()).isEqualTo(ShareStatus.PENDING);
         assertThat(share.remaining()).isEqualTo(1);
-        assertThat(share.lifetime()).isEqualTo(Duration.ofHours(24));
+        assertThat(share.lifetime()).isEqualTo(Duration.ofMinutes(15));
         assertThat(share.expiresAt()).isEqualTo(NOW.plus(ShareService.PENDING_TTL));
         assertThat(share.objectKey()).startsWith("objects/").doesNotContain("AAAAA");
         verify(storage).presignUpload(share.objectKey(), 1024, ShareService.UPLOAD_URL_TTL);

@@ -64,7 +64,7 @@ export function CodeInput({ initialCode = '', disabled, errorKey = 0, onComplete
 
   return (
     // Codes are Latin: keep left-to-right even in the Arabic layout
-    <div key={errorKey} dir="ltr" className={`mx-auto flex w-full max-w-[18.5rem] justify-center gap-2 ${errorKey ? 'animate-shake' : ''}`}>
+    <div key={errorKey} dir="ltr" className={`mx-auto flex w-full max-w-[18.5rem] justify-center gap-2 lg:max-w-[21rem] lg:gap-2.5 ${errorKey ? 'animate-shake' : ''}`}>
       {chars.map((char, i) => (
         <input
           key={i}
@@ -84,7 +84,7 @@ export function CodeInput({ initialCode = '', disabled, errorKey = 0, onComplete
           onKeyDown={(e) => handleKeyDown(i, e)}
           onPaste={handlePaste}
           onFocus={(e) => e.target.select()}
-          className={`aspect-[4/5] w-full min-w-0 max-w-14 flex-1 rounded-xl border text-center font-mono text-[clamp(1.5rem,7vw,2rem)] font-semibold uppercase text-ink caret-accent outline-none transition-colors focus:border-ink focus:ring-2 focus:ring-ink/15 focus-visible:outline-none disabled:animate-pulse-soft ${
+          className={`aspect-[4/5] w-full min-w-0 max-w-14 flex-1 lg:max-w-16 rounded-xl border text-center font-mono text-[clamp(1.5rem,7vw,2rem)] font-semibold uppercase text-ink caret-accent outline-none transition-colors focus:border-ink focus:ring-2 focus:ring-ink/15 focus-visible:outline-none disabled:animate-pulse-soft ${
             char ? 'border-ink/50 bg-card' : 'border-field bg-card'
           }`}
         />

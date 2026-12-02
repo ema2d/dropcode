@@ -126,3 +126,23 @@ export const ShareIcon = (p: IconProps) => (
     <path d="M5 12v6a3 3 0 0 0 3 3h8a3 3 0 0 0 3-3v-6" />
   </Icon>
 )
+export const DevicesIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <rect x="2" y="5" width="13" height="10" rx="1.5" />
+    <path d="M1 18h11" />
+    <rect x="16" y="9" width="6" height="11" rx="1.5" />
+    <path d="M18.5 17.5h1" />
+  </Icon>
+)
+export const TicketIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M3 8a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v2a2 2 0 0 0 0 4v2a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-2a2 2 0 0 0 0-4z" />
+    <path d="M9 10v4M12 10v4M15 10v4" />
+  </Icon>
+)
+export const HourglassIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M6 3h12M6 21h12" />
+    <path d="M7 3c0 5 10 5 10 9s-10 4-10 9M17 3c0 5-10 5-10 9s10 4 10 9" />
+  </Icon>
+)

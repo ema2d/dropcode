@@ -28,12 +28,12 @@ export function ShareTicket({ result, onReset }: { result: CompleteShareResponse
       <div className="animate-print rounded-3xl border border-line bg-card">
         <div className="px-5 pb-6 pt-6 text-center">
           <p className="text-sm text-muted">{t('yourCode')}</p>
-          <p dir="ltr" data-testid="share-code" aria-label={result.code.split('').join(' ')} className="mx-auto mt-3 flex w-full max-w-[18.5rem] justify-center gap-2">
+          <p dir="ltr" data-testid="share-code" aria-label={result.code.split('').join(' ')} className="mx-auto mt-3 flex w-full max-w-[18.5rem] justify-center gap-2 lg:max-w-[21rem] lg:gap-2.5">
             {result.code.split('').map((ch, i) => (
               <span
                 key={i}
                 aria-hidden
-                className={`animate-stamp grid aspect-[4/5] w-full min-w-0 max-w-14 flex-1 place-items-center rounded-xl border font-mono text-[clamp(1.5rem,7vw,2rem)] font-semibold ${
+                className={`animate-stamp grid aspect-[4/5] w-full min-w-0 max-w-14 flex-1 lg:max-w-16 place-items-center rounded-xl border font-mono text-[clamp(1.5rem,7vw,2rem)] font-semibold ${
                   i === result.code.length - 1 ? 'border-accent bg-accent' : 'border-line bg-paper'
                 }`}
                 style={{ animationDelay: `${220 + i * 70}ms` }}

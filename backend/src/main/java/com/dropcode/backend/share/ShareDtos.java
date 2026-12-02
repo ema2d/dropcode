@@ -23,7 +23,7 @@ final class ShareDtos {
 
     /**
      * @param downloads 1, 3, 5 or 10 (default 1)
-     * @param expiry    "10m", "1h", "24h" or "7d" (default "24h")
+     * @param expiry    "15m", "1h", "24h" or "7d" (default "15m")
      * @param authToken protected only: last 32 bytes of the PBKDF2 output (Base64)
      * @param salt      protected only: PBKDF2 salt (Base64)
      * @param fileKey   unprotected only: random AES key (Base64)

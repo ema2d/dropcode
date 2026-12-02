@@ -11,7 +11,7 @@ import java.time.Instant;
  * @param salt      PBKDF2 salt (Base64) the downloader needs to derive the key; null when not protected
  * @param encMeta   encrypted file name / type (Base64), opaque to the server
  * @param fileKey   AES key (Base64) for unprotected shares only; null when protected (key never leaves the device)
- * @param lifetime  how long the share lives once READY (chosen by the uploader: 10m / 1h / 24h / 7d)
+ * @param lifetime  how long the share lives once READY (chosen by the uploader: 15m / 1h / 24h / 7d)
  * @param expiresAt when the Redis key expires: upload deadline while PENDING, final expiry once READY
  */
 public record Share(

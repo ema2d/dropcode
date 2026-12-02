@@ -13,7 +13,7 @@ import { useCaptcha } from './useCaptcha'
 
 const DOWNLOAD_OPTIONS = [1, 3, 5, 10] as const
 const EXPIRY_OPTIONS: ReadonlyArray<{ value: string; label: Key }> = [
-  { value: '10m', label: 'expiry10m' },
+  { value: '15m', label: 'expiry15m' },
   { value: '1h', label: 'expiry1h' },
   { value: '24h', label: 'expiry24h' },
   { value: '7d', label: 'expiry7d' },
@@ -32,7 +32,7 @@ export function UploadPage({ sharedFile }: { sharedFile: File | null }) {
   const { withCaptcha, captchaElement } = useCaptcha()
   const [file, setFile] = useState<File | null>(null)
   const [downloads, setDownloads] = useState<number>(1)
-  const [expiry, setExpiry] = useState('24h')
+  const [expiry, setExpiry] = useState('15m')
   const [usePassword, setUsePassword] = useState(false)
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
@@ -149,7 +149,7 @@ export function UploadPage({ sharedFile }: { sharedFile: File | null }) {
           }}
           onDragLeave={() => setDragging(false)}
           onDrop={onDrop}
-          className={`flex w-full flex-col items-center gap-2 rounded-3xl border-[1.5px] border-dashed px-6 pb-8 pt-7 text-center ${
+          className={`flex w-full flex-col items-center gap-2 rounded-3xl border-[1.5px] border-dashed px-6 pb-8 pt-7 text-center lg:pb-12 lg:pt-11 ${
             dragging ? 'border-accent bg-accent-soft/60' : 'border-dash bg-card hover:border-ink'
           }`}
         >

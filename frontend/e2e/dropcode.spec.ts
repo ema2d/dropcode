@@ -106,16 +106,17 @@ test('rejects files over 30 MB before uploading anything', async ({ page }) => {
   expect(backend.shares.size).toBe(0)
 })
 
-test('How it works opens, explains in three steps and closes with Escape', async ({ page }) => {
+test('Why Dropcode opens with four reasons and closes with Escape', async ({ page }) => {
   await page.goto('/')
-  await page.getByRole('button', { name: 'How it works' }).click()
-  const dialog = page.getByRole('dialog', { name: 'How Dropcode works' })
+  await page.getByRole('button', { name: 'Why Dropcode' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Why Dropcode' })
   await expect(dialog).toBeVisible()
-  await expect(dialog.getByRole('listitem')).toHaveCount(3)
+  await expect(dialog.getByRole('listitem')).toHaveCount(4)
+  await expect(dialog.getByText('Any device, no app')).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(dialog).toBeHidden()
   // focus goes back to the button that opened it
-  await expect(page.getByRole('button', { name: 'How it works' })).toBeFocused()
+  await expect(page.getByRole('button', { name: 'Why Dropcode' })).toBeFocused()
 })
 
 test('copy buttons confirm with a check', async ({ page, context }) => {

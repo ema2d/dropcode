@@ -3,14 +3,15 @@ package com.dropcode.backend.share;
 import java.time.Duration;
 import java.util.Arrays;
 
-/** Lifetimes the uploader can pick. The API uses the short labels ("10m", "1h", "24h", "7d"). */
+/** Lifetimes the uploader can pick. The API uses the short labels ("15m", "1h", "24h", "7d"). */
 enum ShareExpiry {
-    TEN_MINUTES("10m", Duration.ofMinutes(10)),
+    FIFTEEN_MINUTES("15m", Duration.ofMinutes(15)),
     ONE_HOUR("1h", Duration.ofHours(1)),
     ONE_DAY("24h", Duration.ofHours(24)),
     SEVEN_DAYS("7d", Duration.ofDays(7));
 
-    static final ShareExpiry DEFAULT = ONE_DAY;
+    /** Short by default: a file shared from one device to another is usually picked up within minutes. */
+    static final ShareExpiry DEFAULT = FIFTEEN_MINUTES;
 
     private final String label;
     private final Duration duration;
@@ -31,6 +32,6 @@ enum ShareExpiry {
         return Arrays.stream(values())
                 .filter(e -> e.label.equals(label))
                 .findFirst()
-                .orElseThrow(() -> ShareErrors.badRequest("expiry must be one of 10m, 1h, 24h, 7d"));
+                .orElseThrow(() -> ShareErrors.badRequest("expiry must be one of 15m, 1h, 24h, 7d"));
     }
 }
