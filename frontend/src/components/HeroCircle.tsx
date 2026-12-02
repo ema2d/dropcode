@@ -14,7 +14,7 @@ export function HeroCircle({
   onDragState,
 }: {
   direction: 'up' | 'down'
-  label: string
+  label?: string
   hint: ReactNode
   onClick?: () => void
   onFiles?: (files: FileList) => void
@@ -47,8 +47,8 @@ export function HeroCircle({
   )
   const text = (
     <>
-      <span className="mt-10 block text-4xl font-bold sm:text-5xl">{label}</span>
-      <span className="mt-3 block text-sm text-muted sm:text-base">{hint}</span>
+      {label && <span className="mt-10 block text-4xl font-bold sm:text-5xl">{label}</span>}
+      <span className={`block text-muted ${label ? 'mt-3 text-sm sm:text-base' : 'mt-10 text-base font-medium sm:text-lg'}`}>{hint}</span>
     </>
   )
 
