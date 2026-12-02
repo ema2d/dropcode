@@ -74,10 +74,11 @@ test('password-protected file: the key never leaves the browser', async ({ page 
   expect(backend.shares.get(code)!.remaining).toBe(2)
 })
 
-test('typing a code in the Receive tab', async ({ page }) => {
+test('typing a code in the receive half', async ({ page }) => {
   const code = await sendFile(page)
   await page.goto('/')
-  await page.getByRole('tab', { name: 'Receive' }).click()
+  // no tabs: sending and receiving are both on the page
+  await expect(page.getByRole('heading', { name: 'Got a code?' })).toBeVisible()
   await page.getByLabel('Character 1').pressSequentially(code.toLowerCase())
   await expect(page.getByText('A file is waiting for you')).toBeVisible()
 })
@@ -108,7 +109,7 @@ test('rejects files over 30 MB before uploading anything', async ({ page }) => {
 
 test('Why Dropcode opens with four reasons and closes with Escape', async ({ page }) => {
   await page.goto('/')
-  await page.getByRole('button', { name: 'Why Dropcode' }).click()
+  await page.getByRole('button', { name: 'Why Dropcode' }).filter({ visible: true }).click()
   const dialog = page.getByRole('dialog', { name: 'Why Dropcode' })
   await expect(dialog).toBeVisible()
   await expect(dialog.getByRole('listitem')).toHaveCount(4)
@@ -116,7 +117,7 @@ test('Why Dropcode opens with four reasons and closes with Escape', async ({ pag
   await page.keyboard.press('Escape')
   await expect(dialog).toBeHidden()
   // focus goes back to the button that opened it
-  await expect(page.getByRole('button', { name: 'Why Dropcode' })).toBeFocused()
+  await expect(page.getByRole('button', { name: 'Why Dropcode' }).filter({ visible: true })).toBeFocused()
 })
 
 test('copy buttons confirm with a check', async ({ page, context }) => {
@@ -133,10 +134,12 @@ test.describe('Arabic', () => {
   test('uses a right-to-left layout and can switch to English', async ({ page }) => {
     await page.goto('/')
     await expect(page.locator('html')).toHaveAttribute('dir', 'rtl')
-    await expect(page.getByRole('tab', { name: 'إرسال' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'أرسل ملف' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'عندك كود؟' })).toBeVisible()
 
-    await page.getByRole('button', { name: 'Switch to English' }).click()
+    // the switch is in the header on phones and in the receive half on wide screens: use the visible one
+    await page.getByRole('button', { name: 'Switch to English' }).filter({ visible: true }).click()
     await expect(page.locator('html')).toHaveAttribute('dir', 'ltr')
-    await expect(page.getByRole('tab', { name: 'Send' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Send a file' })).toBeVisible()
   })
 })

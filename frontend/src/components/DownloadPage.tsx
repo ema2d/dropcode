@@ -3,7 +3,7 @@ import { useI18n } from '../i18n/I18nProvider'
 import { ApiError, api, fetchEncryptedFile, type ShareInfo } from '../lib/api'
 import { fromBase64 } from '../lib/base64'
 import { decryptBytes, decryptMeta, deriveFromPassword, importFileKey } from '../lib/crypto'
-import { formatBytes, formatDateTime, saveBlob } from '../lib/format'
+import { formatBytes, formatExpiry, saveBlob } from '../lib/format'
 import { CodeInput } from './CodeInput'
 import { ClockIcon, EyeIcon, EyeOffIcon, FileIcon, LockIcon } from './icons'
 import { DoneArt } from './illustrations'
@@ -97,8 +97,7 @@ export function DownloadPage({ initialCode }: { initialCode?: string }) {
   return (
     <section className="space-y-4">
       {(phase.kind === 'enter' || phase.kind === 'lookup') && (
-        <div className="animate-rise rounded-3xl border border-line bg-card px-4 pb-7 pt-6 text-center">
-          <h2 className="mb-5 font-bold">{t('enterCode')}</h2>
+        <div className="animate-rise">
           <CodeInput key={inputKey} initialCode={initialCode} errorKey={errorKey} disabled={phase.kind === 'lookup'} onComplete={lookUp} />
           <p className="mt-4 h-5 text-sm text-muted" aria-live="polite">
             {phase.kind === 'lookup' ? t('lookingUp') : ''}
@@ -119,7 +118,7 @@ export function DownloadPage({ initialCode }: { initialCode?: string }) {
                 {phase.info.expiresAt && (
                   <span className="flex items-center gap-1">
                     <ClockIcon size={14} />
-                    {formatDateTime(phase.info.expiresAt, locale)}
+                    {formatExpiry(phase.info.expiresAt, locale)}
                   </span>
                 )}
               </span>

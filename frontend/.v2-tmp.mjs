@@ -1,0 +1,27 @@
+import { chromium } from '@playwright/test'
+const [, , out, w, h, lang] = process.argv
+const W = Number(w), H = Number(h)
+const browser = await chromium.launch()
+const ctx = await browser.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: 1 })
+await ctx.addInitScript((l) => localStorage.setItem('lang', l), lang)
+const page = await ctx.newPage()
+const ar = lang === 'ar'
+const L = (a, e) => (ar ? a : e)
+const shot = async (name, full = false) => { await page.waitForTimeout(900); await page.screenshot({ path: `${out}/v2-${lang}-${W}-${name}.png`, fullPage: full }) }
+await page.goto('http://localhost:5173/'); await page.evaluate(() => document.fonts.ready)
+const ov = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+console.log(`${lang} ${W}: overflowX=${ov}`)
+await shot('home', W < 1024)
+await page.getByTestId('file-input').setInputFiles({ name: L('عرض-المشروع.pdf', 'project-deck.pdf'), mimeType: 'application/pdf', buffer: Buffer.from('x'.repeat(240000)) })
+await page.getByRole('button', { name: L('احمِ الملف بكلمة مرور', 'Protect with a password') }).click()
+await shot('file')
+await page.getByRole('button', { name: L('احمِ الملف بكلمة مرور', 'Protect with a password') }).click()
+await page.getByRole('button', { name: L('اطلع الكود', 'Get code'), exact: true }).click()
+await page.getByTestId('share-code').waitFor({ state: 'attached' })
+await page.waitForTimeout(1200)
+await shot('ticket')
+const code = (await page.getByTestId('share-code').textContent()).trim()
+await page.goto(`http://localhost:5173/${code}`)
+await page.getByRole('button', { name: L('تحميل', 'Download'), exact: true }).waitFor()
+await shot('found')
+await browser.close()

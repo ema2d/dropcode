@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import QRCode from 'qrcode'
 
-export function QrCode({ value, alt }: { value: string; alt: string }) {
+export function QrCode({ value, alt, size = 160 }: { value: string; alt: string; size?: number }) {
   const [src, setSrc] = useState<string>()
 
   useEffect(() => {
@@ -14,5 +14,5 @@ export function QrCode({ value, alt }: { value: string; alt: string }) {
     }
   }, [value])
 
-  return src ? <img src={src} alt={alt} width={160} height={160} className="block" /> : null
+  return src ? <img src={src} alt={alt} width={size} height={size} className="block" /> : null
 }

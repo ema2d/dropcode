@@ -64,10 +64,11 @@ export function CodeInput({ initialCode = '', disabled, errorKey = 0, onComplete
 
   return (
     // Codes are Latin: keep left-to-right even in the Arabic layout
-    <div key={errorKey} dir="ltr" className={`mx-auto flex w-full max-w-[18.5rem] justify-center gap-2 lg:max-w-[21rem] lg:gap-2.5 ${errorKey ? 'animate-shake' : ''}`}>
+    <div key={errorKey} dir="ltr" className={`flex w-full justify-start gap-2 sm:gap-3 ${errorKey ? 'animate-shake' : ''}`}>
       {chars.map((char, i) => (
+        // Each box is a split-flap tile: the hairline across the middle is the split between the flaps
+        <span key={i} className="relative aspect-[4/5] w-full min-w-0 max-w-[5.5rem] flex-1">
         <input
-          key={i}
           ref={(el) => {
             inputs.current[i] = el
           }}
@@ -84,10 +85,12 @@ export function CodeInput({ initialCode = '', disabled, errorKey = 0, onComplete
           onKeyDown={(e) => handleKeyDown(i, e)}
           onPaste={handlePaste}
           onFocus={(e) => e.target.select()}
-          className={`aspect-[4/5] w-full min-w-0 max-w-14 flex-1 lg:max-w-16 rounded-xl border text-center font-mono text-[clamp(1.5rem,7vw,2rem)] font-semibold uppercase text-ink caret-accent outline-none transition-colors focus:border-ink focus:ring-2 focus:ring-ink/15 focus-visible:outline-none disabled:animate-pulse-soft ${
-            char ? 'border-ink/50 bg-card' : 'border-field bg-card'
+          className={`absolute inset-0 size-full rounded-lg border text-center font-mono text-[clamp(1.8rem,8vw,2.8rem)] font-semibold uppercase text-ink caret-accent outline-none transition-colors focus:border-ink focus:ring-2 focus:ring-ink/20 focus-visible:outline-none disabled:animate-pulse-soft ${
+            char ? 'animate-flap border-ink/50 bg-sunk' : 'border-field bg-card'
           }`}
         />
+        <span aria-hidden className="pointer-events-none absolute inset-x-1 top-1/2 h-px bg-black/40" />
+        </span>
       ))}
     </div>
   )

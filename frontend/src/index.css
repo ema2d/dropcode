@@ -28,6 +28,29 @@
   --ease-out-soft: cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
+/*
+ * The receive half is the same palette turned over: ink ground, paper text.
+ * Components read the same variables, so they re-theme themselves inside .theme-ink.
+ */
+.theme-ink {
+  --color-paper: #17140f;
+  --color-card: #221e18;
+  --color-sunk: #2b2620;
+  --color-ink: #f2ede4;
+  --color-ink-soft: #ffffff;
+  --color-muted: #b3a999;
+  --color-line: #3d362c;
+  --color-dash: #5a5145;
+  --color-field: #8a7f70;
+  --color-accent-soft: #4a2c1e;
+  --color-bad: #ff9b85;
+  --color-bad-soft: #3a1d16;
+  --color-ok: #7fd1a3;
+  background: var(--color-paper);
+  color: var(--color-ink);
+  color-scheme: dark;
+}
+
 html {
   background: var(--color-paper);
   color: var(--color-ink);
@@ -87,6 +110,31 @@ html {
   }
 }
 
+/* The same tear line standing up: between the boarding pass and its stub */
+@utility perforation-y {
+  position: relative;
+  border-inline-start: 1.5px dashed var(--color-dash);
+  &::before,
+  &::after {
+    content: "";
+    position: absolute;
+    inset-inline-start: -10px;
+    width: 18px;
+    height: 18px;
+    border-radius: 9999px;
+    background: var(--color-paper);
+    border: 1px solid var(--color-line);
+  }
+  &::before {
+    top: -10px;
+    clip-path: inset(50% 0 0 0);
+  }
+  &::after {
+    bottom: -10px;
+    clip-path: inset(0 0 50% 0);
+  }
+}
+
 @keyframes rise {
   from { opacity: 0; transform: translateY(10px); }
   to { opacity: 1; transform: none; }
@@ -116,6 +164,12 @@ html {
   from { opacity: 0; transform: translateY(24px); }
   to { opacity: 1; transform: none; }
 }
+/* Split-flap: each change drops the top half of the tile, like a departures board */
+@keyframes flap {
+  0% { transform: scaleY(1); }
+  45% { transform: scaleY(0.12); }
+  100% { transform: scaleY(1); }
+}
 @keyframes pulse-soft {
   0%, 100% { opacity: 1; }
   50% { opacity: 0.45; }
@@ -127,6 +181,7 @@ html {
 @utility animate-shake { animation: shake 420ms ease both; }
 @utility animate-fade { animation: fade 200ms ease both; }
 @utility animate-sheet { animation: sheet 280ms var(--ease-out-soft) both; }
+@utility animate-flap { animation: flap 70ms ease-in both; }
 @utility animate-pulse-soft { animation: pulse-soft 1.2s ease-in-out infinite; }
 @utility draw-path {
   stroke-dasharray: 30;

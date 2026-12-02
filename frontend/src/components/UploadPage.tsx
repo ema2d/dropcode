@@ -5,7 +5,7 @@ import { api, uploadToStorage, type CompleteShareResponse } from '../lib/api'
 import { toBase64 } from '../lib/base64'
 import { ENCRYPTION_OVERHEAD, deriveFromPassword, encryptBytes, encryptMeta, generateFileKey, randomSalt } from '../lib/crypto'
 import { MAX_FILE_BYTES, formatBytes } from '../lib/format'
-import { ClockIcon, CloseIcon, EyeIcon, EyeOffIcon, FileIcon, LockIcon, RepeatIcon, UnlockIcon } from './icons'
+import { CloseIcon, EyeIcon, EyeOffIcon, FileIcon, LockIcon, UnlockIcon } from './icons'
 import { DropArt } from './illustrations'
 import { ShareTicket } from './ShareTicket'
 import { Alert, PrimaryButton } from './ui'
@@ -24,8 +24,9 @@ type Phase =
   | { kind: 'working'; step: 'encrypting' | 'uploading' | 'finishing'; progress: number }
   | { kind: 'done'; result: CompleteShareResponse }
 
-const chip =
-  'flex h-10 items-center gap-1.5 rounded-full border border-line bg-card ps-3 pe-2 text-sm text-ink hover:border-ink focus-within:border-ink'
+/** A choosable word inside the options sentence: bold, with a dashed underline that firms up on hover. */
+const word =
+  'cursor-pointer appearance-none rounded-sm border-b-2 border-dashed border-field bg-transparent px-0.5 font-bold text-ink outline-offset-2 hover:border-ink disabled:cursor-not-allowed'
 
 export function UploadPage({ sharedFile }: { sharedFile: File | null }) {
   const { t, locale, errorText } = useI18n()
@@ -41,7 +42,6 @@ export function UploadPage({ sharedFile }: { sharedFile: File | null }) {
   const [dragging, setDragging] = useState(false)
   const fileInput = useRef<HTMLInputElement>(null)
   const passwordId = useId()
-  const number = (n: number) => new Intl.NumberFormat(locale).format(n)
 
   useEffect(() => {
     if (sharedFile) choose(sharedFile)
@@ -149,60 +149,60 @@ export function UploadPage({ sharedFile }: { sharedFile: File | null }) {
           }}
           onDragLeave={() => setDragging(false)}
           onDrop={onDrop}
-          className={`flex w-full flex-col items-center gap-2 rounded-3xl border-[1.5px] border-dashed px-6 pb-8 pt-7 text-center lg:pb-12 lg:pt-11 ${
+          className={`group flex w-full items-center gap-5 rounded-3xl border-[1.5px] border-dashed px-5 py-6 text-start lg:py-8 ${
             dragging ? 'border-accent bg-accent-soft/60' : 'border-dash bg-card hover:border-ink'
           }`}
         >
-          <DropArt active={dragging} />
-          <span className="mt-1 text-[1.05rem] font-bold">{t('dropTitle')}</span>
-          <span className="text-sm text-muted">{t('dropHint')}</span>
+          <span className="shrink-0 transition-transform duration-300 group-hover:translate-y-1">
+            <DropArt active={dragging} />
+          </span>
+          <span>
+            <span className="block text-[1.1rem] font-bold">{t('dropTitle')}</span>
+            <span className="mt-1 block text-sm leading-relaxed text-muted">{t('dropHint')}</span>
+          </span>
         </button>
       )}
       <input ref={fileInput} type="file" className="hidden" data-testid="file-input" onChange={(e) => choose(e.target.files?.[0])} />
 
-      <div className="flex flex-wrap gap-2">
-        <label className={chip}>
-          <RepeatIcon size={16} className="text-muted" />
-          <select
-            aria-label={t('downloads')}
-            value={downloads}
-            disabled={working}
-            onChange={(e) => setDownloads(Number(e.target.value))}
-            className="cursor-pointer appearance-none bg-transparent pe-1 outline-none"
-          >
-            {DOWNLOAD_OPTIONS.map((n) => (
-              <option key={n} value={n}>
-                {n === 1 ? t('downloadsOne') : t('downloadsOption').replace('{n}', number(n))}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className={chip}>
-          <ClockIcon size={16} className="text-muted" />
-          <select
-            aria-label={t('expiry')}
-            value={expiry}
-            disabled={working}
-            onChange={(e) => setExpiry(e.target.value)}
-            className="cursor-pointer appearance-none bg-transparent pe-1 outline-none"
-          >
+      {/* The options read as one sentence; each underlined word is a choice */}
+      <p className="text-[1.05rem] leading-[2.4] text-muted">
+        {t('sentenceDownloads')}{' '}
+        <select
+          aria-label={t('downloads')}
+          value={downloads}
+          disabled={working}
+          onChange={(e) => setDownloads(Number(e.target.value))}
+          className={word}
+        >
+          {DOWNLOAD_OPTIONS.map((n) => (
+            <option key={n} value={n}>{t(`times${n}` as Key)}</option>
+          ))}
+        </select>{' '}
+        {t('sentenceExpiry')}{' '}
+        {/* keep each choice glued to its punctuation so a line never starts with "،" or "." */}
+        <span className="whitespace-nowrap">
+          <select aria-label={t('expiry')} value={expiry} disabled={working} onChange={(e) => setExpiry(e.target.value)} className={word}>
             {EXPIRY_OPTIONS.map((o) => (
               <option key={o.value} value={o.value}>{t(o.label)}</option>
             ))}
           </select>
-        </label>
-        <button
-          type="button"
-          aria-pressed={usePassword}
-          aria-label={t('passwordToggle')}
-          disabled={working}
-          onClick={() => setUsePassword((v) => !v)}
-          className={`${chip} pe-3 ${usePassword ? 'border-ink bg-ink text-paper hover:border-ink' : ''}`}
-        >
-          {usePassword ? <LockIcon size={16} /> : <UnlockIcon size={16} className="text-muted" />}
-          {usePassword ? t('passwordOn') : t('passwordOff')}
-        </button>
-      </div>
+          {locale.startsWith('ar') ? '،' : ','}
+        </span>{' '}
+        <span className="whitespace-nowrap">
+          <button
+            type="button"
+            aria-pressed={usePassword}
+            aria-label={t('passwordToggle')}
+            disabled={working}
+            onClick={() => setUsePassword((v) => !v)}
+            className={`${word} inline-flex items-center gap-1 align-baseline`}
+          >
+            {usePassword ? <LockIcon size={16} className="text-accent" /> : <UnlockIcon size={16} />}
+            {usePassword ? t('withPassword') : t('withoutPassword')}
+          </button>
+          .
+        </span>
+      </p>
 
       {usePassword && (
         <div className="animate-rise relative">
