@@ -15,8 +15,13 @@ export function formatDateTime(iso: string, locale: string): string {
   return new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso))
 }
 
-export function saveBlob(data: ArrayBuffer, name: string, type: string) {
-  const url = URL.createObjectURL(new Blob([data], { type: type || 'application/octet-stream' }))
+/**
+ * Always a plain download. The type in the file's metadata comes from whoever uploaded it: "text/html"
+ * could make some browsers (iOS Safari) open the file as a page inside this site instead of saving it.
+ * The operating system still knows the kind of file from its name.
+ */
+export function saveBlob(data: ArrayBuffer, name: string) {
+  const url = URL.createObjectURL(new Blob([data], { type: 'application/octet-stream' }))
   const a = document.createElement('a')
   a.href = url
   a.download = name

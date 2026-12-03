@@ -84,6 +84,9 @@ class R2StorageServiceTest {
         assertThat(url.getPath()).isEqualTo("/my-bucket/objects/abc");
         assertThat(url.getQuery()).contains("X-Amz-Expires=60");
         assertThat(url.getQuery()).doesNotContain("X-Amz-Expires=600");
+        // always served as a plain download, never rendered as a page
+        assertThat(url.getQuery()).contains("response-content-type=application/octet-stream",
+                "response-content-disposition=attachment");
     }
 
     @Test

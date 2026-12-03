@@ -91,7 +91,7 @@ export function DownloadPage({ initialCode }: { initialCode?: string }) {
       } catch {
         throw new Error('decrypt')
       }
-      saveBlob(plain, meta.name, meta.type)
+      saveBlob(plain, meta.name)
       setPhase({ kind: 'done', code, name: meta.name })
     } catch (e) {
       setError(e instanceof ApiError ? errorText(e) : t('decryptFailed'))

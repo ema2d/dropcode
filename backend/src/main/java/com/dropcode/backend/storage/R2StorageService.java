@@ -46,7 +46,11 @@ class R2StorageService implements StorageService {
     public URI presignDownload(String objectKey, Duration ttl) {
         var presigned = presigner.presignGetObject(r -> r
                 .signatureDuration(ttl)
-                .getObjectRequest(g -> g.bucket(bucket).key(objectKey)));
+                // Whatever Content-Type the uploader sent, R2 serves the bytes as a plain download,
+                // never as a page a browser would render
+                .getObjectRequest(g -> g.bucket(bucket).key(objectKey)
+                        .responseContentType("application/octet-stream")
+                        .responseContentDisposition("attachment")));
         return URI.create(presigned.url().toString());
     }
 

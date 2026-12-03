@@ -98,7 +98,7 @@ curl -H "X-Admin-Token: your-admin-token" https://api.example.com/api/v1/admin/r
 - Environment variables: `NODE_VERSION=24`, `VITE_API_URL=https://api.example.com`, `VITE_TURNSTILE_SITE_KEY=<site key>`
 - Custom domain: `example.com`
 
-Deep links such as `example.com/K7M2Q` work because Pages serves `index.html` for unknown paths when there is no `404.html`. Security headers come from `frontend/public/_headers`.
+Deep links such as `example.com/K7M2Q` work because Pages serves `index.html` for unknown paths when there is no `404.html`. Security headers (`dist/_headers`) are written by the build from `frontend/src/lib/security-headers.ts`; the CSP allows connections only to `VITE_API_URL`, R2 and Turnstile, so set `VITE_API_URL` before building.
 
 ## 5. Check
 
