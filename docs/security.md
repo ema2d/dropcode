@@ -45,6 +45,7 @@ Fixed during the review:
 
 Known and accepted:
 - 4 moderate `npm audit` findings in `glob`/`minimatch` inside the PWA build tool (`workbox-build`). They run only at build time on our own patterns and cannot be reached from the site; the fix needs an incompatible major update, so Dependabot will bring it when `vite-plugin-pwa` updates.
+- Uploads need Turnstile only after suspicious activity, not on every upload (owner's decision, 2026-12-03): normal users never see a challenge; a bot is held to 10 uploads per IP per hour.
 - Files without a password are not end-to-end encrypted (by design, stated in the UI and privacy page).
 - The Android "Share to Dropcode" target accepts a file from any page that posts to it; the file is only pre-selected, nothing is uploaded until the user presses Share.
 
