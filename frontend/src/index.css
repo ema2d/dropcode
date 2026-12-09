@@ -29,6 +29,12 @@
 }
 
 html {
+  /*
+   * The whole interface is sized in rem, so the root size scales it: 16px on phones and tablets,
+   * growing smoothly on bigger screens (about 18px on a MacBook, 20px on Full HD, 24px on 2K and up).
+   * Percentages keep the reader's own browser text size setting in charge.
+   */
+  font-size: clamp(100%, 55% + 0.6vw, 150%);
   scroll-behavior: smooth;
   background: var(--color-paper);
   color: var(--color-ink);

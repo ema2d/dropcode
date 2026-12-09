@@ -6,7 +6,7 @@ export function QrCode({ value, alt }: { value: string; alt: string }) {
 
   useEffect(() => {
     let active = true
-    QRCode.toDataURL(value, { margin: 1, width: 200, color: { dark: '#17140f', light: '#ffffff' } })
+    QRCode.toDataURL(value, { margin: 1, width: 480, color: { dark: '#17140f', light: '#ffffff' } })
       .then((url) => active && setSrc(url))
       .catch(() => undefined)
     return () => {
@@ -14,5 +14,5 @@ export function QrCode({ value, alt }: { value: string; alt: string }) {
     }
   }, [value])
 
-  return src ? <img src={src} alt={alt} width={160} height={160} className="block" /> : null
+  return src ? <img src={src} alt={alt} width={160} height={160} className="block size-40" /> : null
 }
