@@ -5,7 +5,7 @@ import { PAGE_PATHS } from '../lib/route'
 import { ShieldIcon, XLogoIcon } from './icons'
 import { Logo } from './Logo'
 
-const navLink = 'h-10 items-center rounded-full px-3 text-sm font-medium text-muted hover:bg-card hover:text-ink'
+const navLink = 'h-10 items-center rounded-full px-3 text-sm font-medium text-muted hover:bg-card hover:text-ink md:text-base'
 
 /** The same header on every page. Away from home, the section links point back to the home page. */
 export function SiteHeader({ home }: { home: boolean }) {
@@ -13,7 +13,8 @@ export function SiteHeader({ home }: { home: boolean }) {
   const myFiles = useMyFiles()
   const base = home ? '' : '/'
   return (
-    <header className="mx-auto flex w-full max-w-6xl items-center justify-between px-5 pt-5 md:px-10 md:pt-7">
+    // Full width: the logo sits in one corner of the screen and the links in the other
+    <header className="flex w-full items-center justify-between px-5 pt-5 md:px-8 md:pt-6 lg:px-12">
       <Logo />
       <nav className="flex items-center gap-1">
         {myFiles.length > 0 && (
