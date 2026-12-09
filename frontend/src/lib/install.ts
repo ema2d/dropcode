@@ -27,18 +27,19 @@ export function manualInstallMode(ua: string, maxTouchPoints: number): InstallMo
   return macSafari ? 'mac-safari' : null
 }
 
-const DISMISSED_KEY = 'dropcode.install.dismissedAt'
+const DISMISSED_KEY = 'dropcode.install.dismissed'
 const COUNTED_KEY = 'dropcode.install.counted'
-/** After "not now" the banner stays away this long. */
-export const DISMISS_FOR_MS = 30 * 24 * 60 * 60 * 1000
 
-export function wasDismissedRecently(storage: Storage = localStorage, now = Date.now()): boolean {
-  const at = Number(storage.getItem(DISMISSED_KEY))
-  return Number.isFinite(at) && at > 0 && now - at < DISMISS_FOR_MS
+/**
+ * "Not now" lasts for this visit only (sessionStorage: this tab, until it is closed), so the offer
+ * comes back the next time someone opens Dropcode, but never nags again within the same visit.
+ */
+export function wasDismissedThisVisit(storage: Storage = sessionStorage): boolean {
+  return storage.getItem(DISMISSED_KEY) === '1'
 }
 
-export function rememberDismissed(storage: Storage = localStorage, now = Date.now()) {
-  storage.setItem(DISMISSED_KEY, String(now))
+export function rememberDismissedThisVisit(storage: Storage = sessionStorage) {
+  storage.setItem(DISMISSED_KEY, '1')
 }
 
 /**

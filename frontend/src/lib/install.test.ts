@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { DISMISS_FOR_MS, countInstallOnce, manualInstallMode, rememberDismissed, wasDismissedRecently } from './install'
+import { countInstallOnce, manualInstallMode, rememberDismissedThisVisit, wasDismissedThisVisit } from './install'
 
 const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1'
 const MAC_SAFARI = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 14_5) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Safari/605.1.15'
@@ -28,12 +28,13 @@ describe('manualInstallMode', () => {
 })
 
 describe('"not now"', () => {
-  it('keeps the banner away for 30 days, then may offer again', () => {
-    const storage = new MemoryStorage() as unknown as Storage
-    expect(wasDismissedRecently(storage, 1000)).toBe(false)
-    rememberDismissed(storage, 1000)
-    expect(wasDismissedRecently(storage, 1000 + DISMISS_FOR_MS - 1)).toBe(true)
-    expect(wasDismissedRecently(storage, 1000 + DISMISS_FOR_MS + 1)).toBe(false)
+  it('lasts for this visit only (each tab keeps its own session storage)', () => {
+    const visit = new MemoryStorage() as unknown as Storage
+    expect(wasDismissedThisVisit(visit)).toBe(false)
+    rememberDismissedThisVisit(visit)
+    expect(wasDismissedThisVisit(visit)).toBe(true)
+    // a new visit starts with a fresh session storage, so the offer comes back
+    expect(wasDismissedThisVisit(new MemoryStorage() as unknown as Storage)).toBe(false)
   })
 })
 
