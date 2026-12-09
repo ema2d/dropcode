@@ -38,3 +38,18 @@ describe('admin summary', () => {
     expect(niceBytesMax(700)).toBe(1000)
   })
 })
+
+describe('file log grouping', async () => {
+  const { groupByShare } = await import('./FileLog')
+  it('keeps events of the same share together, even when a code was reused', () => {
+    const groups = groupByShare([
+      { id: '3', at: '2026-12-09T10:02:00Z', type: 'DOWNLOADED', shareId: 'b', code: 'ABC23' },
+      { id: '2', at: '2026-12-09T10:01:00Z', type: 'CREATED', shareId: 'b', code: 'ABC23', size: 10 },
+      { id: '1', at: '2026-11-01T09:00:00Z', type: 'CREATED', shareId: 'a', code: 'ABC23' },
+      { id: '0', at: '2026-11-01T08:00:00Z', type: 'REPORTED', code: 'XYZ45' },
+    ])
+    expect(groups.map((g) => g.key)).toEqual(['b', 'a', 'code:XYZ45'])
+    expect(groups[0].events).toHaveLength(2)
+    expect(groups[0].created?.size).toBe(10)
+  })
+})

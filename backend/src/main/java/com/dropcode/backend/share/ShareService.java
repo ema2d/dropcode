@@ -19,6 +19,9 @@ import org.springframework.stereotype.Service;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import com.dropcode.backend.audit.AuditEvent;
+import com.dropcode.backend.audit.AuditLog;
+import com.dropcode.backend.audit.AuditLog.Details;
 import com.dropcode.backend.security.AbuseProperties;
 import com.dropcode.backend.security.HumanCheck;
 import com.dropcode.backend.stats.Stats;
@@ -71,9 +74,11 @@ class ShareService {
     private final Clock clock;
     private final AbuseProperties abuse;
     private final Stats stats;
+    private final AuditLog audit;
 
     ShareService(ShareRepository repository, StorageService storage, CodeGenerator codes,
-            PasswordEncoder authTokenEncoder, Clock clock, AbuseProperties abuse, Stats stats) {
+            PasswordEncoder authTokenEncoder, Clock clock, AbuseProperties abuse, Stats stats,
+            AuditLog audit) {
         this.repository = repository;
         this.storage = storage;
         this.codes = codes;
@@ -81,6 +86,7 @@ class ShareService {
         this.clock = clock;
         this.abuse = abuse;
         this.stats = stats;
+        this.audit = audit;
     }
 
     CreateShareResponse create(CreateShareRequest request) {
@@ -108,6 +114,8 @@ class ShareService {
 
             if (repository.createIfAbsent(share, pendingTtl, OwnerTokens.hash(ownerToken))) {
                 UploadTarget target = multipart ? multipartTarget(objectKey, request.size()) : singleTarget(objectKey, request.size());
+                audit.record(AuditEvent.CREATED, new Details(Details.of(objectKey, code).shareId(), code, request.size(),
+                        request.passwordProtected(), expiry.label(), downloads, null));
                 return new CreateShareResponse(code, target, ownerToken);
             }
         }
@@ -168,6 +176,7 @@ class ShareService {
             throw ShareErrors.notFound();
         }
         stats.count(Metric.UPLOADS);
+        audit.record(AuditEvent.UPLOADED, details(share, null));
         stats.add(Metric.UPLOADED_BYTES, share.size());
         if (share.passwordProtected()) {
             stats.count(Metric.PROTECTED_UPLOADS);
@@ -198,6 +207,7 @@ class ShareService {
             String token = request == null ? null : request.authToken();
             if (token == null || !authTokenEncoder.matches(token, share.authHash())) {
                 repository.recordFailedAttempt(share.code());
+                audit.record(AuditEvent.WRONG_PASSWORD, details(share, null));
                 throw ShareErrors.unauthorized();
             }
         }
@@ -210,6 +220,7 @@ class ShareService {
 
         URI url = storage.presignDownload(share.objectKey(), DOWNLOAD_URL_TTL);
         stats.count(Metric.DOWNLOADS);
+        audit.record(AuditEvent.DOWNLOADED, details(share, left.getAsInt()));
         return new DownloadResponse(url, share.encMeta(), share.fileKey(), left.getAsInt());
     }
 
@@ -229,9 +240,10 @@ class ShareService {
     void deleteNow(String rawCode, String ownerToken) {
         String code = parse(rawCode);
         requireOwner(code, ownerToken);
-        if (deleteShareAndObject(code)) {
+        deleteShareAndObject(code).ifPresent(objectKey -> {
             stats.count(Metric.OWNER_DELETES);
-        }
+            audit.record(AuditEvent.OWNER_DELETED, Details.of(objectKey, code));
+        });
     }
 
     /**
@@ -240,14 +252,17 @@ class ShareService {
      * @return false if there was no such share (already expired or used up)
      */
     boolean adminDelete(String rawCode) {
-        boolean deleted = deleteShareAndObject(parse(rawCode));
-        if (deleted) {
+        String code = parse(rawCode);
+        Optional<String> deleted = deleteShareAndObject(code);
+        deleted.ifPresent(objectKey -> {
             stats.count(Metric.ADMIN_DELETES);
-        }
-        return deleted;
+            audit.record(AuditEvent.ADMIN_DELETED, Details.of(objectKey, code));
+        });
+        return deleted.isPresent();
     }
 
-    private boolean deleteShareAndObject(String code) {
+    /** @return the deleted share's object key, if there was a share */
+    private Optional<String> deleteShareAndObject(String code) {
         Instant now = now();
         return repository.deleteNow(code, now).map(objectKey -> {
             try {
@@ -256,8 +271,13 @@ class ShareService {
             } catch (RuntimeException e) {
                 log.warn("Could not delete {} right away; the cleanup job will retry", objectKey, e);
             }
-            return true;
-        }).orElse(false);
+            return objectKey;
+        });
+    }
+
+    private static Details details(Share share, Integer remaining) {
+        return new Details(Details.of(share.objectKey(), share.code()).shareId(), share.code(), share.size(),
+                share.passwordProtected(), null, null, remaining);
     }
 
     private void requireOwner(String code, String ownerToken) {

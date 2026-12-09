@@ -48,6 +48,7 @@ class ShareServiceTest {
     private final StorageService storage = mock(StorageService.class);
     private final CodeGenerator codes = mock(CodeGenerator.class);
     private final PasswordEncoder encoder = mock(PasswordEncoder.class);
+    private final com.dropcode.backend.audit.AuditLog audit = mock(com.dropcode.backend.audit.AuditLog.class);
     private ShareService service;
 
     @BeforeEach
@@ -55,7 +56,7 @@ class ShareServiceTest {
         AbuseProperties abuse = new Binder(new MapConfigurationPropertySource(Map.of("dropcode.abuse.share-failures-before-captcha", "100")))
                 .bindOrCreate("dropcode.abuse", AbuseProperties.class);
         service = new ShareService(repository, storage, codes, encoder, Clock.fixed(NOW, ZoneOffset.UTC), abuse,
-                org.mockito.Mockito.mock(com.dropcode.backend.stats.Stats.class));
+                org.mockito.Mockito.mock(com.dropcode.backend.stats.Stats.class), audit);
         when(codes.generate()).thenReturn("AAAAA", "BBBBB", "CCCCC", "DDDDD", "EEEEE", "FFFFF");
         when(codes.normalize(any())).thenAnswer(i -> new CodeGenerator().normalize(i.getArgument(0)));
         when(codes.isValid(any())).thenAnswer(i -> new CodeGenerator().isValid(i.getArgument(0)));

@@ -28,6 +28,7 @@ How Dropcode protects files and the service, and how it was tested. Last full re
 | Clickjacking, sniffing, downgrade | `frame-ancestors 'none'` / `X-Frame-Options: DENY`, `nosniff`, HSTS, `Referrer-Policy: no-referrer`, `Cross-Origin-Opener-Policy: same-origin` |
 | Secrets in the repo | `.env` ignored by git; `git status` checked before every commit; tracked files scanned for R2 keys, bot tokens and chat ids |
 | Vulnerable dependencies | Dependabot (monthly + security updates); `npm audit` for shipped code: 0 |
+| File log (accountability) | Every upload, download, wrong password, delete and report is recorded with time, IP, country and device (`audit:events`), never the file or its name; visible only in the local admin dashboard and its CSV export (cells starting with = + - @ are defused for Excel). Kept without a fixed period by the owner's decision; disclosed in the privacy policy |
 | Admin dashboard exposure | Runs only on the owner's computer (`npm run admin`), never built or deployed; verified the public build contains none of its code |
 
 ## Review of 2026-12-03

@@ -63,7 +63,7 @@ It also turns off `/v3/api-docs`; `/actuator/health` never shows details.
 
 With `SPRING_PROFILES_ACTIVE=prod`, every log line is one JSON object (Elastic Common Schema). In Railway's log view you can filter by field, for example `@requestId:3f2c9a1b-...`, or by `@log.logger:dropcode.access` for the access log.
 - Every response has an `X-Request-Id` header. Unexpected errors show its first 8 characters to the user as "Ref", so a user report leads straight to the matching log lines.
-- The access log masks share codes (`/api/v1/shares/*****`) and records no IP addresses.
+- The access log masks share codes (`/api/v1/shares/*****`) and records no IP addresses. Who uploaded and downloaded what is kept separately in the file log (admin dashboard → "سجل الملفات", or `GET /api/v1/admin/audit`). Set `AUDIT_RETENTION_DAYS` to delete entries after that many days; unset = kept.
 
 ### Admin dashboard (runs on your computer only)
 

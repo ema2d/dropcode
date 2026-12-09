@@ -37,6 +37,9 @@ dropcode:
   admin:
     # Turns on /api/v1/admin/** (header X-Admin-Token). Empty = admin endpoints off.
     token: ${ADMIN_TOKEN:}
+  audit:
+    # File log entries older than this many days are deleted daily. 0 = keep them (owner's choice).
+    retention-days: ${AUDIT_RETENTION_DAYS:0}
   telegram:
     # Alert for every new report. Both empty = off.
     bot-token: ${TELEGRAM_BOT_TOKEN:}

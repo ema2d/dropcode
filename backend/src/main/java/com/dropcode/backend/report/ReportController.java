@@ -15,6 +15,9 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.dropcode.backend.audit.AuditEvent;
+import com.dropcode.backend.audit.AuditLog;
+import com.dropcode.backend.audit.AuditLog.Details;
 import com.dropcode.backend.common.Problems;
 import com.dropcode.backend.report.ReportDtos.ReportRequest;
 import com.dropcode.backend.report.ReportDtos.ReportView;
@@ -44,9 +47,10 @@ class ReportController {
     private final ClientIpResolver ips;
     private final TelegramNotifier telegram;
     private final Stats stats;
+    private final AuditLog audit;
 
     ReportController(ReportRepository reports, CodeGenerator codes, AbuseGuard guard, AdminAuth admin,
-            ClientIpResolver ips, TelegramNotifier telegram, Stats stats) {
+            ClientIpResolver ips, TelegramNotifier telegram, Stats stats, AuditLog audit) {
         this.reports = reports;
         this.codes = codes;
         this.guard = guard;
@@ -54,6 +58,7 @@ class ReportController {
         this.ips = ips;
         this.telegram = telegram;
         this.stats = stats;
+        this.audit = audit;
     }
 
     /**
@@ -72,6 +77,7 @@ class ReportController {
         String contact = trim(request.contact());
         String id = reports.add(code, request.reason(), details, contact);
         stats.count(Metric.REPORTS);
+        audit.record(AuditEvent.REPORTED, Details.of(null, code));
         // WARN so it stands out in the logs; the code itself stays out of the logs
         log.warn("New report {} ({})", id, request.reason());
         if (telegram.enabled() && guard.allowReportAlert()) {

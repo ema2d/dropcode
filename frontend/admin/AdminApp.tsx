@@ -4,6 +4,7 @@ import { Alert, PrimaryButton } from '../src/components/ui'
 import { formatBytes } from '../src/lib/format'
 import { AdminError, TOKEN_KEY, adminApi, type DayStats, type Report, type ReportReason, type StatsResponse } from './api'
 import { DailyChart } from './DailyChart'
+import { FileLog } from './FileLog'
 import { niceBytesMax, niceMax, protectedShare, totals } from './summary'
 
 const LOCALE = 'ar-SA'
@@ -182,6 +183,8 @@ function Dashboard({ token, onBadToken }: { token: string; onBadToken: () => voi
       )}
 
       {reports && <Reports token={token} reports={reports} onChanged={load} />}
+
+      <FileLog token={token} />
     </main>
   )
 }

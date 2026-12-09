@@ -50,6 +50,7 @@ export function SiteFooter() {
         <nav aria-label={t('footerNav')} className="flex flex-wrap items-center gap-x-5 gap-y-2">
           <a href={PAGE_PATHS.terms} className="hover:text-ink">{t('termsLink')}</a>
           <a href={PAGE_PATHS.privacy} className="hover:text-ink">{t('privacyLink')}</a>
+          <a href={PAGE_PATHS.security} className="hover:text-ink">{t('securityLink')}</a>
           <a href={PAGE_PATHS.report} className="hover:text-ink">{t('reportLink')}</a>
           <a href={X_URL} target="_blank" rel="noopener noreferrer" aria-label={t('contactX')} className="flex items-center gap-2 hover:text-ink">
             <XLogoIcon size={16} />

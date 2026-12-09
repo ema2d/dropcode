@@ -215,7 +215,12 @@ test('the footer leads to the terms and the privacy page', async ({ page }) => {
   await expect(page.getByRole('heading', { level: 1, name: 'Terms of use' })).toBeVisible()
 
   await page.getByRole('contentinfo').getByRole('link', { name: 'Privacy' }).click()
-  await expect(page.getByRole('heading', { level: 1, name: 'Privacy' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Privacy policy' })).toBeVisible()
+  await expect(page.getByText('Activity records are kept without a fixed period')).toBeVisible()
+
+  await page.getByRole('contentinfo').getByRole('link', { name: 'Security' }).click()
+  await expect(page).toHaveURL(/\/legal\/security$/)
+  await expect(page.getByRole('heading', { level: 1, name: 'Security' })).toBeVisible()
 
   await page.getByRole('link', { name: 'Back to Dropcode' }).click()
   await expect(page.getByRole('tab', { name: 'Send' })).toBeVisible()
