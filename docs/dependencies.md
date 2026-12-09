@@ -25,3 +25,7 @@ git switch dep-test
 ```
 
 If the PR is behind `main`, comment `@dependabot rebase` on it so CI runs against the latest code before merging.
+
+## Overrides
+
+`frontend/package.json` forces `glob` ^14.0.9 under `workbox-build` (build-time only) to fix GHSA advisories for `glob`/`minimatch` that Dependabot could not fix on its own, because `workbox-build` 7.4 pins `glob` 11. `workbox-build` only calls `globSync`, which glob 14 keeps. Checked: build, service worker precache and activation, unit and E2E tests. Drop the override when a fixed `workbox-build` is released.

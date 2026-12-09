@@ -46,7 +46,7 @@ Fixed during the review:
 6. `cross-spawn` (critical, build tool only, Windows only): updated.
 
 Known and accepted:
-- 4 moderate `npm audit` findings in `glob`/`minimatch` inside the PWA build tool (`workbox-build`). They run only at build time on our own patterns and cannot be reached from the site; the fix needs an incompatible major update, so Dependabot will bring it when `vite-plugin-pwa` updates.
+- The 4 moderate `npm audit` findings in `glob`/`minimatch` inside the PWA build tool were fixed on 2026-12-09 with an npm `overrides` entry (`workbox-build` → `glob` ^14.0.9, which brings `minimatch` 11.0.8+); `npm audit` now reports 0 for all dependencies. Remove the override once `vite-plugin-pwa` ships a fixed `workbox-build`.
 - Uploads need Turnstile only after suspicious activity, not on every upload (owner's decision, 2026-12-03): normal users never see a challenge; a bot is held to 10 uploads per IP per hour.
 - Files without a password are not end-to-end encrypted (by design, stated in the UI and privacy page).
 - The Android "Share to Dropcode" target accepts a file from any page that posts to it; the file is only pre-selected, nothing is uploaded until the user presses Share.
