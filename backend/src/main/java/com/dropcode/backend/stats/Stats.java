@@ -26,7 +26,9 @@ public class Stats {
 
     public enum Metric {
         UPLOADS, UPLOADED_BYTES, PROTECTED_UPLOADS, DOWNLOADS, OWNER_DELETES, ADMIN_DELETES, REPORTS,
-        RATE_LIMITED, CAPTCHAS
+        RATE_LIMITED, CAPTCHAS,
+        /** A device opened Dropcode as an installed app for the first time. */
+        INSTALLS
     }
 
     private static final Logger log = LoggerFactory.getLogger(Stats.class);
@@ -87,14 +89,15 @@ public class Stats {
     }
 
     public record DayStats(LocalDate date, long uploads, long uploadedBytes, long protectedUploads, long downloads,
-            long ownerDeletes, long adminDeletes, long reports, long rateLimited, long captchas) {
+            long ownerDeletes, long adminDeletes, long reports, long rateLimited, long captchas, long installs) {
 
         static DayStats of(LocalDate date, Map<Object, Object> values) {
             return new DayStats(date,
                     get(values, Metric.UPLOADS), get(values, Metric.UPLOADED_BYTES),
                     get(values, Metric.PROTECTED_UPLOADS), get(values, Metric.DOWNLOADS),
                     get(values, Metric.OWNER_DELETES), get(values, Metric.ADMIN_DELETES),
-                    get(values, Metric.REPORTS), get(values, Metric.RATE_LIMITED), get(values, Metric.CAPTCHAS));
+                    get(values, Metric.REPORTS), get(values, Metric.RATE_LIMITED), get(values, Metric.CAPTCHAS),
+                    get(values, Metric.INSTALLS));
         }
 
         private static long get(Map<Object, Object> values, Metric metric) {

@@ -245,3 +245,60 @@ test('a receiver can report a file; the code is filled in for them', async ({ pa
   // a report never deletes the file by itself
   expect(backend.shares.has(code)).toBe(true)
 })
+
+/** What Chrome / Android fire when the app can be installed. */
+async function browserOffersInstall(page: Page) {
+  await page.evaluate(() => {
+    const e = new Event('beforeinstallprompt') as Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: string }> }
+    e.prompt = async () => {}
+    e.userChoice = Promise.resolve({ outcome: 'dismissed' })
+    window.dispatchEvent(e)
+  })
+}
+
+test('offers to install the app on every visit; "not now" lasts for that visit', async ({ page, context }) => {
+  await page.goto('/')
+  await browserOffersInstall(page)
+  const banner = page.getByRole('complementary', { name: 'Install Dropcode for quick access, always' })
+  await expect(banner).toBeVisible({ timeout: 5000 })
+  await expect(banner).toContainText('It opens in one tap')
+
+  await banner.getByRole('button', { name: 'Not now' }).click()
+  await expect(banner).toHaveCount(0)
+
+  // same visit (reload in the same tab): stays closed
+  await page.reload()
+  await browserOffersInstall(page)
+  await page.waitForTimeout(3000)
+  await expect(page.getByRole('complementary', { name: 'Install Dropcode' })).toHaveCount(0)
+
+  // a new visit (new tab): offered again
+  const next = await context.newPage()
+  await next.goto('/')
+  await browserOffersInstall(next)
+  await expect(next.getByRole('complementary', { name: 'Install Dropcode' })).toBeVisible({ timeout: 5000 })
+})
+
+test('never offered inside the installed app', async ({ page }) => {
+  await page.addInitScript(() => {
+    const real = window.matchMedia.bind(window)
+    window.matchMedia = (q: string) => (q.includes('standalone') ? ({ matches: true, media: q } as MediaQueryList) : real(q))
+  })
+  await page.goto('/')
+  await browserOffersInstall(page)
+  await page.waitForTimeout(3000)
+  await expect(page.getByRole('complementary', { name: 'Install Dropcode' })).toHaveCount(0)
+})
+
+test('opening as an installed app is counted once per device', async ({ page }) => {
+  await page.emulateMedia({ media: 'screen' })
+  await page.addInitScript(() => {
+    const real = window.matchMedia.bind(window)
+    window.matchMedia = (q: string) => (q.includes('standalone') ? ({ matches: true, media: q } as MediaQueryList) : real(q))
+  })
+  await page.goto('/')
+  await expect.poll(() => backend.events).toEqual(['INSTALLED'])
+  await page.reload()
+  await page.waitForTimeout(1000)
+  expect(backend.events).toEqual(['INSTALLED'])
+})

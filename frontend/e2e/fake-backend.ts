@@ -54,6 +54,8 @@ export class FakeBackend {
   readonly turnstileTokens: string[] = []
   /** "Report a file" submissions, as the API received them. */
   readonly reports: Array<{ code: string; reason: string; details?: string; contact?: string }> = []
+  /** Anonymous events the app reported (e.g. INSTALLED). */
+  readonly events: string[] = []
   captchaRequired = false
   private next = 0
 
@@ -69,6 +71,11 @@ export class FakeBackend {
     const request = route.request()
     if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: CORS })
     const path = new URL(request.url()).pathname
+
+    if (request.method() === 'POST' && path === '/api/v1/events') {
+      this.events.push(request.postDataJSON().type)
+      return route.fulfill({ status: 204, headers: CORS })
+    }
 
     if (request.method() === 'POST' && path === '/api/v1/reports') {
       this.reports.push(request.postDataJSON())
