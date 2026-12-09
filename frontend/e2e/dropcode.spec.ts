@@ -216,7 +216,7 @@ test('the footer leads to the terms and the privacy page', async ({ page }) => {
 
   await page.getByRole('contentinfo').getByRole('link', { name: 'Privacy' }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'Privacy policy' })).toBeVisible()
-  await expect(page.getByText('Activity records are kept without a fixed period')).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'What data do we collect?' })).toBeVisible()
 
   await page.getByRole('contentinfo').getByRole('link', { name: 'Security' }).click()
   await expect(page).toHaveURL(/\/legal\/security$/)
