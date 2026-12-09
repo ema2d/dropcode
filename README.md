@@ -7,7 +7,7 @@ Send a file from one device to another with a **5-character code**. Upload on yo
 - Optional password → end-to-end encryption (the server can't decrypt).
 - Arabic (RTL) and English, installable PWA, Android "Share to Dropcode".
 
-**Full guide** to every technology, the architecture and how to extend the project: [docs/project-guide.md](docs/project-guide.md) (Arabic: [docs/project-guide.ar.md](docs/project-guide.ar.md)). Security: [docs/security.md](docs/security.md).
+Security: [docs/security.md](docs/security.md).
 
 ## Architecture
 
