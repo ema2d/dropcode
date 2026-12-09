@@ -18,7 +18,9 @@ Replace `example.com` with your domain: frontend `example.com`, API `api.example
      }
    ]
    ```
-4. **Lifecycle rule** (bucket → Settings → Object lifecycle rules): delete objects with prefix `objects/` after **8 days**. This is the safety net behind the cleanup job.
+4. **Lifecycle rules** (bucket → Settings → Object lifecycle rules), the safety nets behind the cleanup job:
+   - delete objects with prefix `objects/` after **8 days**;
+   - **abort incomplete multipart uploads after 1 day** (a large upload that was never finished leaves invisible parts that are still billed as storage).
 
 ## 2. Cloudflare Turnstile (dashboard → Turnstile)
 
@@ -44,10 +46,16 @@ Add a widget for `example.com` (mode *Managed*). You get a **site key** (fronten
    | `SPRING_DATA_REDIS_PASSWORD` | `${{Redis.REDISPASSWORD}}` |
    | `CORS_ALLOWED_ORIGINS` | `https://example.com` |
    | `TURNSTILE_SECRET_KEY` | secret from step 2 |
-   | `TRUST_CLOUDFLARE_HEADER` | `true` only if `api.example.com` is proxied by Cloudflare (orange cloud) |
+   | `TRUST_CLOUDFLARE_HEADER` | `true` (required: `api.example.com` must be proxied by Cloudflare, orange cloud) |
+   | `ADMIN_TOKEN` | output of `openssl rand -hex 32` (turns on the admin endpoints for reports; leave unset to keep them off) |
+   | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | Telegram alert for every new report (see below; both unset = no alerts) |
 
    `JAVA_TOOL_OPTIONS=-XX:MaxRAMPercentage=75` is already set in the Dockerfile.
 4. Settings → Networking → **Custom domain** `api.example.com`, then add the CNAME Railway shows in Cloudflare DNS.
+5. Settings → Networking: **remove the public `*.up.railway.app` domain**, so the API can only be reached through Cloudflare.
+
+The `prod` profile refuses to start with unsafe settings (Turnstile test secret, `localhost` or `*` in CORS, `TRUST_CLOUDFLARE_HEADER` off, an `ADMIN_TOKEN` shorter than 32 characters). The deploy log lists each problem. Railway's healthcheck then fails, so the previous version keeps running.
+It also turns off `/v3/api-docs`; `/actuator/health` never shows details.
 
 > With `TRUST_CLOUDFLARE_HEADER=true`, make sure requests can only reach the API through Cloudflare. Otherwise a client could send a fake `CF-Connecting-IP` to dodge rate limits.
 
@@ -55,7 +63,35 @@ Add a widget for `example.com` (mode *Managed*). You get a **site key** (fronten
 
 With `SPRING_PROFILES_ACTIVE=prod`, every log line is one JSON object (Elastic Common Schema). In Railway's log view you can filter by field, for example `@requestId:3f2c9a1b-...`, or by `@log.logger:dropcode.access` for the access log.
 - Every response has an `X-Request-Id` header. Unexpected errors show its first 8 characters to the user as "Ref", so a user report leads straight to the matching log lines.
-- The access log masks share codes (`/api/v1/shares/*****`) and records no IP addresses.
+- The access log masks share codes (`/api/v1/shares/*****`) and records no IP addresses. Who uploaded and downloaded what is kept separately in the file log (admin dashboard → "سجل الملفات", or `GET /api/v1/admin/audit`). Set `AUDIT_RETENTION_DAYS` to delete entries after that many days; unset = kept.
+
+### Admin dashboard (runs on your computer only)
+
+Create the admin token once with `openssl rand -hex 32`, keep it in a password manager, and set it as `ADMIN_TOKEN` in Railway.
+
+The dashboard (stats, reports, delete a file) is never deployed. Run it from the Terminal in `frontend/`:
+
+```bash
+ADMIN_API_URL=https://api.example.com npm run admin
+```
+
+Open http://127.0.0.1:5174 and paste your `ADMIN_TOKEN`. The dashboard's own dev server forwards `/api/` to the API, so no CORS rule is needed and the page exists only on your machine. Without `ADMIN_API_URL` it talks to the local backend (`http://localhost:8080`).
+
+- Reports never delete anything by themselves. Each one logs `WARN New report <id> (<reason>)`.
+- A missing or wrong token answers 404. Ten wrong tokens from one IP in 15 minutes block that IP for the rest of the window; correct use is never limited.
+- Stats are daily totals only (`stats:day:YYYY-MM-DD`, kept ~400 days, Asia/Riyadh days): no codes, IPs or names.
+
+Without the dashboard, the same calls work with curl:
+
+```bash
+curl -H "X-Admin-Token: your-admin-token" https://api.example.com/api/v1/admin/reports
+```
+
+### Telegram alerts for reports
+
+1. In Telegram, open **@BotFather** → `/newbot` → pick a name. Copy the token it gives you: that is `TELEGRAM_BOT_TOKEN`.
+2. Send any message to your new bot, then open `https://api.telegram.org/bot<token>/getUpdates` in your browser and copy `"chat":{"id": ...}`: that is `TELEGRAM_CHAT_ID`.
+3. Set both in Railway. Every new report sends you a message (plain text, at most 20 per hour in total; reports beyond that are still stored).
 
 ## 4. Cloudflare Pages (dashboard → Workers & Pages → Create → Pages → Connect to Git)
 
@@ -64,7 +100,7 @@ With `SPRING_PROFILES_ACTIVE=prod`, every log line is one JSON object (Elastic C
 - Environment variables: `NODE_VERSION=24`, `VITE_API_URL=https://api.example.com`, `VITE_TURNSTILE_SITE_KEY=<site key>`
 - Custom domain: `example.com`
 
-Deep links such as `example.com/K7M2Q` work because Pages serves `index.html` for unknown paths when there is no `404.html`. Security headers come from `frontend/public/_headers`.
+Deep links such as `example.com/K7M2Q` work because Pages serves `index.html` for unknown paths when there is no `404.html`. Security headers (`dist/_headers`) are written by the build from `frontend/src/lib/security-headers.ts`; the CSP allows connections only to `VITE_API_URL`, R2 and Turnstile, so set `VITE_API_URL` before building.
 
 ## 5. Check
 

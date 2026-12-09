@@ -10,3 +10,8 @@ logging:
       service:
         name: dropcode-api
         environment: production
+
+# The API description is for generating frontend types on a laptop; nobody needs it in production.
+springdoc:
+  api-docs:
+    enabled: false

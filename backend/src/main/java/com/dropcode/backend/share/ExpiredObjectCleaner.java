@@ -9,6 +9,9 @@ import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
+import com.dropcode.backend.audit.AuditEvent;
+import com.dropcode.backend.audit.AuditLog;
+import com.dropcode.backend.audit.AuditLog.Details;
 import com.dropcode.backend.storage.StorageService;
 
 /**
@@ -25,11 +28,13 @@ class ExpiredObjectCleaner {
     private final ShareRepository repository;
     private final StorageService storage;
     private final Clock clock;
+    private final AuditLog audit;
 
-    ExpiredObjectCleaner(ShareRepository repository, StorageService storage, Clock clock) {
+    ExpiredObjectCleaner(ShareRepository repository, StorageService storage, Clock clock, AuditLog audit) {
         this.repository = repository;
         this.storage = storage;
         this.clock = clock;
+        this.audit = audit;
     }
 
     @Scheduled(fixedDelayString = "${dropcode.cleanup.interval:PT5M}",
@@ -51,9 +56,15 @@ class ExpiredObjectCleaner {
             int deletedInBatch = 0;
             for (String objectKey : due) {
                 try {
+                    // A large upload that was never finished leaves parts, not an object: abort them
+                    repository.multipartUploadId(objectKey).ifPresent(uploadId -> {
+                        storage.abortMultipartUpload(objectKey, uploadId);
+                        repository.forgetMultipart(objectKey);
+                    });
                     storage.delete(objectKey);
                     // Only remove after R2 confirmed, so a failure is retried next run
                     repository.removeFromExpiryIndexIfDue(objectKey, now);
+                    audit.record(AuditEvent.FILE_REMOVED, Details.of(objectKey, null));
                     deletedInBatch++;
                 } catch (RuntimeException e) {
                     log.warn("Could not delete {} from storage, will retry next run", objectKey, e);

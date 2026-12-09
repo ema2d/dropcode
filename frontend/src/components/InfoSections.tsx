@@ -1,12 +1,11 @@
 import type { ReactNode } from 'react'
 import { useI18n } from '../i18n/I18nProvider'
 import type { Key } from '../i18n/strings'
-import { DevicesIcon, FileIcon, ShieldIcon, TicketIcon, XLogoIcon } from './icons'
+import { X_HANDLE, X_URL } from '../lib/contact'
+import { DevicesIcon, FileIcon, TicketIcon, XLogoIcon } from './icons'
+import { SiteFooter } from './SiteChrome'
 import { WhyList } from './WhyList'
 
-/** Where people can reach the team. */
-export const X_HANDLE = 'eemaddx'
-export const X_URL = `https://x.com/${X_HANDLE}`
 
 const STEPS: ReadonlyArray<{ icon: ReactNode; title: Key; text: Key }> = [
   { icon: <FileIcon size={24} />, title: 'how1Title', text: 'how1Text' },
@@ -66,18 +65,7 @@ export function InfoSections() {
         </div>
       </section>
 
-      <footer className="border-t border-line">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-5 py-8 text-sm text-muted md:px-10">
-          <span className="flex items-center gap-2">
-            <ShieldIcon size={18} className="text-ink" />
-            {t('footer')}
-          </span>
-          <a href={X_URL} target="_blank" rel="noopener noreferrer" aria-label={t('contactX')} className="flex items-center gap-2 hover:text-ink">
-            <XLogoIcon size={16} />
-            <span dir="ltr">@{X_HANDLE}</span>
-          </a>
-        </div>
-      </footer>
+      <SiteFooter />
     </div>
   )
 }

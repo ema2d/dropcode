@@ -1,11 +1,12 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { useI18n } from '../i18n/I18nProvider'
-import { ApiError, api, fetchEncryptedFile, type ShareInfo } from '../lib/api'
+import { ApiError, api, type ShareInfo } from '../lib/api'
 import { fromBase64 } from '../lib/base64'
-import { decryptBytes, decryptMeta, deriveFromPassword, importFileKey, type FileMeta } from '../lib/crypto'
+import { decryptMeta, deriveFromPassword, importFileKey, type FileMeta } from '../lib/crypto'
+import { downloadDecrypted } from '../lib/transfer'
 import { formatBytes, formatExpiry, saveBlob } from '../lib/format'
 import { CodeInput } from './CodeInput'
-import { ClockIcon, EyeIcon, EyeOffIcon, FileIcon, LockIcon } from './icons'
+import { ClockIcon, EyeIcon, EyeOffIcon, FileIcon, FlagIcon, LockIcon } from './icons'
 import { DoneArt } from './illustrations'
 import { Alert, PrimaryButton } from './ui'
 import { useCaptcha } from './useCaptcha'
@@ -14,8 +15,8 @@ type Phase =
   | { kind: 'enter' }
   | { kind: 'lookup' }
   | { kind: 'found'; code: string; info: ShareInfo; meta?: FileMeta }
-  | { kind: 'downloading'; code: string; info: ShareInfo; meta?: FileMeta; step: 'downloading' | 'decrypting' }
-  | { kind: 'done'; name: string }
+  | { kind: 'downloading'; code: string; info: ShareInfo; meta?: FileMeta; step: 'downloading' | 'decrypting'; progress?: number }
+  | { kind: 'done'; code: string; name: string }
 
 /**
  * Unprotected shares send their encrypted name and key with the lookup, so the name can be shown
@@ -80,19 +81,18 @@ export function DownloadPage({ initialCode }: { initialCode?: string }) {
       }
       const grant = await withCaptcha((token) => api.download(code, authToken, token))
       key ??= await importFileKey(grant.fileKey ?? '')
-      const encrypted = await fetchEncryptedFile(grant.url ?? '')
-
-      setPhase({ kind: 'downloading', code, info, meta: knownMeta, step: 'decrypting' })
-      let plain: ArrayBuffer
       let meta
       try {
-        plain = await decryptBytes(key, encrypted)
         meta = await decryptMeta(key, grant.encMeta ?? '')
       } catch {
         throw new Error('decrypt')
       }
-      saveBlob(plain, meta.name, meta.type)
-      setPhase({ kind: 'done', name: meta.name })
+      // Decrypted while it downloads, chunk by chunk (ApiError on network trouble, Error on bad data)
+      const plain = await downloadDecrypted(grant.url ?? '', key, info.size ?? 0, (p) =>
+        setPhase({ kind: 'downloading', code, info, meta: knownMeta, step: p < 1 ? 'downloading' : 'decrypting', progress: p }),
+      )
+      saveBlob(plain, meta.name)
+      setPhase({ kind: 'done', code, name: meta.name })
     } catch (e) {
       setError(e instanceof ApiError ? errorText(e) : t('decryptFailed'))
       // Wrong password: stay on the file so the user can try again
@@ -175,11 +175,12 @@ export function DownloadPage({ initialCode }: { initialCode?: string }) {
               onClick={download}
               disabled={phase.kind === 'downloading' || (phase.info.protected && !password)}
               busyLabel={phase.kind === 'downloading' ? t(phase.step) : undefined}
-              progress={phase.kind === 'downloading' ? (phase.step === 'downloading' ? 0.5 : 0.9) : undefined}
+              progress={phase.kind === 'downloading' ? 0.05 + (phase.progress ?? 0) * 0.9 : undefined}
             >
               {t('download')}
             </PrimaryButton>
             <p className="text-center text-xs text-muted">{t('usesDownload')}</p>
+            <ReportLink code={phase.code} />
           </div>
         </div>
       )}
@@ -189,6 +190,7 @@ export function DownloadPage({ initialCode }: { initialCode?: string }) {
           <DoneArt />
           <p className="mt-4 font-bold">{t('downloaded')}</p>
           <p className="mt-1 max-w-full truncate text-sm text-muted" dir="auto">{phase.name}</p>
+          <div className="mt-4"><ReportLink code={phase.code} /></div>
         </div>
       )}
 
@@ -201,5 +203,16 @@ export function DownloadPage({ initialCode }: { initialCode?: string }) {
         </button>
       )}
     </section>
+  )
+}
+
+/** Small and quiet: most files are fine, but a bad one must be easy to report. */
+function ReportLink({ code }: { code: string }) {
+  const { t } = useI18n()
+  return (
+    <a href={`/report?code=${encodeURIComponent(code)}`} className="flex items-center justify-center gap-1.5 text-xs text-muted underline-offset-4 hover:text-ink hover:underline">
+      <FlagIcon size={14} />
+      {t('reportThisFile')}
+    </a>
   )
 }

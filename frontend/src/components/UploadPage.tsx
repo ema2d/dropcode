@@ -1,22 +1,26 @@
 import { useEffect, useId, useRef, useState } from 'react'
+import { downloadsText } from '../i18n/counts'
 import { useI18n } from '../i18n/I18nProvider'
 import type { Key } from '../i18n/strings'
-import { api, uploadToStorage, type CompleteShareResponse } from '../lib/api'
+import { api, type CompleteShareResponse } from '../lib/api'
 import { toBase64 } from '../lib/base64'
-import { ENCRYPTION_OVERHEAD, deriveFromPassword, encryptBytes, encryptMeta, generateFileKey, randomSalt } from '../lib/crypto'
-import { MAX_FILE_BYTES, formatBytes } from '../lib/format'
+import { encryptedSize } from '../lib/chunked'
+import { deriveFromPassword, encryptMeta, generateFileKey, randomSalt } from '../lib/crypto'
+import { LARGE_FILE_BYTES, MAX_FILE_BYTES, formatBytes } from '../lib/format'
+import { uploadEncrypted } from '../lib/transfer'
+import { addMyFile } from '../lib/my-files'
 import { ClockIcon, CloseIcon, EyeIcon, EyeOffIcon, FileIcon, LockIcon, RepeatIcon, UnlockIcon } from './icons'
 import { HeroCircle } from './HeroCircle'
 import { ShareResult } from './ShareResult'
 import { Alert, PrimaryButton } from './ui'
 import { useCaptcha } from './useCaptcha'
 
-const DOWNLOAD_OPTIONS = [1, 3, 5, 10] as const
-const EXPIRY_OPTIONS: ReadonlyArray<{ value: string; label: Key }> = [
-  { value: '15m', label: 'expiry15m' },
-  { value: '1h', label: 'expiry1h' },
-  { value: '24h', label: 'expiry24h' },
-  { value: '7d', label: 'expiry7d' },
+const DOWNLOAD_OPTIONS = [1, 3, 5, 10, 30] as const
+const EXPIRY_OPTIONS: ReadonlyArray<{ value: string; label: Key; large: boolean }> = [
+  { value: '15m', label: 'expiry15m', large: true },
+  { value: '1h', label: 'expiry1h', large: true },
+  { value: '24h', label: 'expiry24h', large: false },
+  { value: '7d', label: 'expiry7d', large: false },
 ]
 
 type Phase =
@@ -41,7 +45,6 @@ export function UploadPage({ sharedFile }: { sharedFile: File | null }) {
   const [dragging, setDragging] = useState(false)
   const fileInput = useRef<HTMLInputElement>(null)
   const passwordId = useId()
-  const number = (n: number) => new Intl.NumberFormat(locale).format(n)
 
   useEffect(() => {
     if (sharedFile) choose(sharedFile)
@@ -52,8 +55,10 @@ export function UploadPage({ sharedFile }: { sharedFile: File | null }) {
     setError(undefined)
     if (!selected) return
     if (selected.size === 0) return setError(t('emptyFile'))
-    if (selected.size + ENCRYPTION_OVERHEAD > MAX_FILE_BYTES) return setError(t('fileTooBig'))
+    if (encryptedSize(selected.size) > MAX_FILE_BYTES) return setError(t('fileTooBig'))
     setFile(selected)
+    // Files over 50 MB may be kept for at most 1 hour (the server enforces it too)
+    if (encryptedSize(selected.size) > LARGE_FILE_BYTES && (expiry === '24h' || expiry === '7d')) setExpiry('1h')
   }
 
 
@@ -75,11 +80,10 @@ export function UploadPage({ sharedFile }: { sharedFile: File | null }) {
         key = generated.key
         keyFields = { fileKey: generated.fileKey }
       }
-      const encrypted = await encryptBytes(key, await file.arrayBuffer())
       const encMeta = await encryptMeta(key, { name: file.name, type: file.type })
 
       const created = await api.createShare({
-        size: encrypted.length,
+        size: encryptedSize(file.size),
         downloads,
         expiry,
         protected: isProtected,
@@ -87,13 +91,23 @@ export function UploadPage({ sharedFile }: { sharedFile: File | null }) {
         ...keyFields,
       })
 
+      // Encrypted chunk by chunk while it uploads: large files are never held in memory whole
       setPhase({ kind: 'working', step: 'uploading', progress: 0.1 })
-      await uploadToStorage(created.upload, encrypted, (p) =>
+      await uploadEncrypted(created.upload, key, file, (p) =>
         setPhase({ kind: 'working', step: 'uploading', progress: 0.1 + p * 0.85 }),
       )
 
       setPhase({ kind: 'working', step: 'finishing', progress: 0.97 })
       const result = await withCaptcha((token) => api.complete(created.code, token))
+      addMyFile({
+        code: result.code,
+        ownerToken: created.ownerToken,
+        name: file.name,
+        size: file.size,
+        protected: isProtected,
+        createdAt: Date.now(),
+        expiresAt: result.expiresAt,
+      })
       setPhase({ kind: 'done', result })
     } catch (e) {
       setError(errorText(e))
@@ -112,6 +126,7 @@ export function UploadPage({ sharedFile }: { sharedFile: File | null }) {
   if (phase.kind === 'done') return <ShareResult result={phase.result} onReset={reset} />
 
   const working = phase.kind === 'working'
+  const isLarge = file !== null && encryptedSize(file.size) > LARGE_FILE_BYTES
 
   return (
     <section className="animate-rise space-y-4">
@@ -161,7 +176,7 @@ export function UploadPage({ sharedFile }: { sharedFile: File | null }) {
             >
               {DOWNLOAD_OPTIONS.map((n) => (
                 <option key={n} value={n}>
-                  {n === 1 ? t('downloadsOne') : t('downloadsOption').replace('{n}', number(n))}
+                  {downloadsText(t, locale, n, 'option')}
                 </option>
               ))}
             </select>
@@ -175,7 +190,7 @@ export function UploadPage({ sharedFile }: { sharedFile: File | null }) {
               onChange={(e) => setExpiry(e.target.value)}
               className="cursor-pointer appearance-none bg-transparent pe-1 outline-none"
             >
-              {EXPIRY_OPTIONS.map((o) => (
+              {EXPIRY_OPTIONS.filter((o) => o.large || !isLarge).map((o) => (
                 <option key={o.value} value={o.value}>{t(o.label)}</option>
               ))}
             </select>
@@ -192,6 +207,8 @@ export function UploadPage({ sharedFile }: { sharedFile: File | null }) {
             {usePassword ? t('passwordOn') : t('passwordOff')}
           </button>
         </div>
+
+        {isLarge && <p className="text-center text-sm text-muted">{t('largeFileHint')}</p>}
 
         {usePassword && (
           <div className="animate-rise relative">

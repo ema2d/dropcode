@@ -6,7 +6,9 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -40,6 +42,7 @@ import com.jayway.jsonpath.JsonPath;
 /** Rate limits, captcha, password limit, CORS and security headers — through the real HTTP stack. */
 @SpringBootTest(properties = {
         "dropcode.abuse.creates-per-hour=2",
+        "dropcode.abuse.large-creates-per-hour=1",
         "dropcode.abuse.lookups-per-minute=6",
         "dropcode.abuse.wrong-passwords-per15-minutes=2",
         "dropcode.abuse.share-failures-before-captcha=3"
@@ -76,8 +79,24 @@ class AbuseProtectionTest {
         when(storage.presignUpload(anyString(), anyLong(), any()))
                 .thenReturn(new PresignedUpload(URI.create("https://r2.example/put"), Map.of()));
         when(storage.presignDownload(anyString(), any())).thenReturn(URI.create("https://r2.example/get"));
+        when(storage.startMultipartUpload(anyString())).thenReturn("upload-1");
+        when(storage.presignUploadPart(anyString(), anyString(), org.mockito.ArgumentMatchers.anyInt(), anyLong(), any()))
+                .thenReturn(new PresignedUpload(URI.create("https://r2.example/part"), Map.of()));
         when(storage.objectSize(anyString())).thenReturn(Optional.of(1234L));
         when(turnstile.verify(eq("good"), anyString())).thenReturn(true);
+    }
+
+    @Test
+    void largeFilesHaveTheirOwnSmallerLimit() throws Exception {
+        String large = """
+                {"size":60000000,"expiry":"1h","protected":false,"encMeta":"bWV0YQ==","fileKey":"a2V5"}""";
+        create(large, "10.0.9.1");
+
+        // a second large file in the same hour is refused (limit 1 in this test)
+        mvc.perform(jsonPost("/api/v1/shares", large).with(ip("10.0.9.1")))
+                .andExpect(status().isTooManyRequests());
+        // ...but a small file is still fine (the general limit is 2 and one is used)
+        create(UNPROTECTED, "10.0.9.1");
     }
 
     @Test
@@ -182,6 +201,50 @@ class AbuseProtectionTest {
                 .andExpect(status().isOk());
         // single-use tokens: Cloudflare must be asked only once for this request
         org.mockito.Mockito.verify(turnstile, org.mockito.Mockito.times(1)).verify(eq("good"), anyString());
+    }
+
+    @Test
+    void myFiles_ownerCanSeeAndDeleteTheirShare_nobodyElseCan() throws Exception {
+        String body = mvc.perform(jsonPost("/api/v1/shares", UNPROTECTED).with(ip("10.0.6.1")))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        String code = JsonPath.read(body, "$.code");
+        String ownerToken = JsonPath.read(body, "$.ownerToken");
+        mvc.perform(post("/api/v1/shares/{code}/complete", code).with(ip("10.0.6.1"))).andExpect(status().isOk());
+
+        mvc.perform(get("/api/v1/shares/{code}/owner", code).header("X-Owner-Token", ownerToken).with(ip("10.0.6.1")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("READY"))
+                .andExpect(jsonPath("$.downloadsLeft").value(1));
+        mvc.perform(get("/api/v1/shares/{code}/owner", code).header("X-Owner-Token", "not-the-token").with(ip("10.0.6.2")))
+                .andExpect(status().isNotFound());
+        mvc.perform(delete("/api/v1/shares/{code}", code).header("X-Owner-Token", "not-the-token").with(ip("10.0.6.2")))
+                .andExpect(status().isNotFound());
+
+        mvc.perform(delete("/api/v1/shares/{code}", code).header("X-Owner-Token", ownerToken).with(ip("10.0.6.1")))
+                .andExpect(status().isNoContent());
+        mvc.perform(get("/api/v1/shares/{code}", code).with(ip("10.0.6.3"))).andExpect(status().isNotFound());
+        verify(storage).delete(anyString());
+    }
+
+    @Test
+    void myFiles_expiredEntriesDoNotCountAsGuessingCodes() throws Exception {
+        String ip = "10.0.7.1";
+        // a My files page asking about four shares that no longer exist
+        for (int i = 0; i < 4; i++) {
+            mvc.perform(get("/api/v1/shares/ZZZZZ/owner").header("X-Owner-Token", "t").with(ip(ip))).andExpect(status().isNotFound());
+        }
+        // no captcha for this IP: those were not guesses
+        mvc.perform(get("/api/v1/shares/ZZZZZ").with(ip(ip))).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void corsAllowsDeleteWithTheOwnerHeader() throws Exception {
+        mvc.perform(options("/api/v1/shares/ABC23")
+                        .header("Origin", "http://localhost:5173")
+                        .header("Access-Control-Request-Method", "DELETE")
+                        .header("Access-Control-Request-Headers", "X-Owner-Token"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Access-Control-Allow-Methods", containsString("DELETE")));
     }
 
     @Test

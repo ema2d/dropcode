@@ -23,7 +23,7 @@ export function HeroCircle({
 }) {
   const circle = (
     <span
-      className={`relative grid size-40 place-items-center rounded-full bg-ink text-paper transition-transform duration-300 sm:size-48 ${
+      className={`relative grid size-40 place-items-center rounded-full bg-ink text-paper transition-transform duration-300 sm:size-48 lg:size-52 ${
         dragging ? 'scale-105' : 'group-hover:scale-[1.04]'
       }`}
     >
@@ -31,8 +31,8 @@ export function HeroCircle({
       <span aria-hidden className="absolute inset-0 rounded-full border-2 border-accent opacity-0 [animation-delay:1.2s] animate-ring" />
       <svg
         aria-hidden
-        width="64"
-        height="64"
+        width="4rem"
+        height="4rem"
         viewBox="0 0 24 24"
         fill="none"
         stroke="currentColor"

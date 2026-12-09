@@ -48,6 +48,18 @@ class ExpiredObjectCleanerTest {
     }
 
     @Test
+    void abortsALargeUploadThatWasNeverFinished() {
+        index("objects/big", Instant.now().minus(Duration.ofMinutes(1)));
+        repository.rememberMultipart("objects/big", "upload-9", Duration.ofDays(2));
+
+        assertThat(cleaner.cleanUp()).isEqualTo(1);
+
+        verify(storage).abortMultipartUpload("objects/big", "upload-9");
+        verify(storage).delete("objects/big");
+        assertThat(repository.multipartUploadId("objects/big")).isEmpty();
+    }
+
+    @Test
     void deletesOnlyDueObjects() {
         index("objects/old", Instant.now().minus(Duration.ofMinutes(1)));
         index("objects/future", Instant.now().plus(Duration.ofHours(1)));

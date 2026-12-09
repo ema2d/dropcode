@@ -18,6 +18,12 @@ function initialLang(): Lang {
   return navigator.language?.toLowerCase().startsWith('ar') ? 'ar' : 'en'
 }
 
+/** "45 seconds" / "57 minutes" (Intl picks the right Arabic plural form). */
+export function waitText(seconds: number, locale: string): string {
+  const [value, unit] = seconds < 90 ? [Math.max(1, Math.round(seconds)), 'second'] : [Math.ceil(seconds / 60), 'minute']
+  return new Intl.NumberFormat(locale, { style: 'unit', unit, unitDisplay: 'long' }).format(value)
+}
+
 export function I18nProvider({ children, lang: forced }: { children: ReactNode; lang?: Lang }) {
   const [lang, setLang] = useState<Lang>(forced ?? initialLang)
 
@@ -34,7 +40,7 @@ export function I18nProvider({ children, lang: forced }: { children: ReactNode; 
     (error: unknown) => {
       const code = error instanceof ApiError ? error.code : 'UNKNOWN'
       const seconds = error instanceof ApiError ? error.retryAfterSeconds ?? 60 : 60
-      const message = errorMessages[lang][code].replace('{s}', String(seconds))
+      const message = errorMessages[lang][code].replace('{wait}', waitText(seconds, lang === 'ar' ? 'ar-SA' : 'en'))
       // Unexpected server errors: add a short reference the user can send us (it is in the logs)
       const requestId = error instanceof ApiError ? error.requestId : undefined
       const unexpected = code === 'INTERNAL_ERROR' || code === 'UNKNOWN'

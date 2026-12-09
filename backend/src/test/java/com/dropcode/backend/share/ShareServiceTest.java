@@ -48,13 +48,15 @@ class ShareServiceTest {
     private final StorageService storage = mock(StorageService.class);
     private final CodeGenerator codes = mock(CodeGenerator.class);
     private final PasswordEncoder encoder = mock(PasswordEncoder.class);
+    private final com.dropcode.backend.audit.AuditLog audit = mock(com.dropcode.backend.audit.AuditLog.class);
     private ShareService service;
 
     @BeforeEach
     void setUp() {
         AbuseProperties abuse = new Binder(new MapConfigurationPropertySource(Map.of("dropcode.abuse.share-failures-before-captcha", "100")))
                 .bindOrCreate("dropcode.abuse", AbuseProperties.class);
-        service = new ShareService(repository, storage, codes, encoder, Clock.fixed(NOW, ZoneOffset.UTC), abuse);
+        service = new ShareService(repository, storage, codes, encoder, Clock.fixed(NOW, ZoneOffset.UTC), abuse,
+                org.mockito.Mockito.mock(com.dropcode.backend.stats.Stats.class), audit);
         when(codes.generate()).thenReturn("AAAAA", "BBBBB", "CCCCC", "DDDDD", "EEEEE", "FFFFF");
         when(codes.normalize(any())).thenAnswer(i -> new CodeGenerator().normalize(i.getArgument(0)));
         when(codes.isValid(any())).thenAnswer(i -> new CodeGenerator().isValid(i.getArgument(0)));
@@ -68,12 +70,12 @@ class ShareServiceTest {
 
     @Test
     void create_storesPendingShareWithDefaults() {
-        when(repository.createIfAbsent(any(), any())).thenReturn(true);
+        when(repository.createIfAbsent(any(), any(), any())).thenReturn(true);
 
         var response = service.create(unprotected(1024, null, null));
 
         ArgumentCaptor<Share> saved = ArgumentCaptor.forClass(Share.class);
-        verify(repository).createIfAbsent(saved.capture(), eq(ShareService.PENDING_TTL));
+        verify(repository).createIfAbsent(saved.capture(), eq(ShareService.PENDING_TTL), any());
         Share share = saved.getValue();
         assertThat(response.code()).isEqualTo("AAAAA");
         assertThat(share.status()).isEqualTo(ShareStatus.PENDING);
@@ -86,20 +88,20 @@ class ShareServiceTest {
 
     @Test
     void create_retriesWithNewCodeOnCollision() {
-        when(repository.createIfAbsent(any(), any())).thenReturn(false, false, true);
+        when(repository.createIfAbsent(any(), any(), any())).thenReturn(false, false, true);
 
         var response = service.create(unprotected(10, 3, "7d"));
 
         assertThat(response.code()).isEqualTo("CCCCC");
-        verify(repository, times(3)).createIfAbsent(any(), any());
+        verify(repository, times(3)).createIfAbsent(any(), any(), any());
     }
 
     @Test
     void create_givesUpAfterMaxAttempts() {
-        when(repository.createIfAbsent(any(), any())).thenReturn(false);
+        when(repository.createIfAbsent(any(), any(), any())).thenReturn(false);
 
         assertStatus(() -> service.create(unprotected(10, null, null)), HttpStatus.SERVICE_UNAVAILABLE);
-        verify(repository, times(ShareService.MAX_CODE_ATTEMPTS)).createIfAbsent(any(), any());
+        verify(repository, times(ShareService.MAX_CODE_ATTEMPTS)).createIfAbsent(any(), any(), any());
         verify(storage, never()).presignUpload(any(), anyLong(), any());
     }
 
@@ -111,12 +113,12 @@ class ShareServiceTest {
 
     @Test
     void create_protectedHashesTokenAndNeverStoresPlainToken() {
-        when(repository.createIfAbsent(any(), any())).thenReturn(true);
+        when(repository.createIfAbsent(any(), any(), any())).thenReturn(true);
 
         service.create(new CreateShareRequest(10, null, null, true, "meta", "token", "salt", null));
 
         ArgumentCaptor<Share> saved = ArgumentCaptor.forClass(Share.class);
-        verify(repository).createIfAbsent(saved.capture(), any());
+        verify(repository).createIfAbsent(saved.capture(), any(), any());
         assertThat(saved.getValue().authHash()).isEqualTo("argon-hash");
         assertThat(saved.getValue().fileKey()).isNull();
     }
@@ -132,7 +134,7 @@ class ShareServiceTest {
         // unprotected without fileKey
         assertStatus(() -> service.create(new CreateShareRequest(10, null, null, false, "m", null, null, null)),
                 HttpStatus.BAD_REQUEST);
-        verify(repository, never()).createIfAbsent(any(), any());
+        verify(repository, never()).createIfAbsent(any(), any(), any());
     }
 
     // ---- complete ----
@@ -174,6 +176,95 @@ class ShareServiceTest {
 
         assertThat(service.complete("AAAAA").code()).isEqualTo("AAAAA");
         verify(storage, never()).objectSize(any());
+    }
+
+    // ---- large files ----
+
+    private static final long MB = 1024L * 1024;
+
+    @Test
+    void create_filesOver50Mb_mayLiveAtMostOneHour() {
+        when(repository.createIfAbsent(any(), any(), any())).thenReturn(true);
+        when(storage.startMultipartUpload(any())).thenReturn("upload-1");
+        when(storage.presignUploadPart(any(), any(), org.mockito.ArgumentMatchers.anyInt(), anyLong(), any()))
+                .thenReturn(new PresignedUpload(URI.create("https://r2/part"), Map.of()));
+
+        assertStatus(() -> service.create(unprotected(50 * MB + 1, null, "24h")), HttpStatus.BAD_REQUEST);
+        assertStatus(() -> service.create(unprotected(100 * MB, null, "7d")), HttpStatus.BAD_REQUEST);
+        // exactly 50 MB is not large yet; 1 hour and 15 minutes are fine for large files
+        service.create(unprotected(50 * MB, null, "7d"));
+        service.create(unprotected(100 * MB, null, "1h"));
+        service.create(unprotected(80 * MB, null, "15m"));
+    }
+
+    @Test
+    void create_smallFiles_getOneUploadUrl() {
+        when(repository.createIfAbsent(any(), any(), any())).thenReturn(true);
+
+        var upload = service.create(unprotected(ShareService.MULTIPART_THRESHOLD, null, null)).upload();
+
+        assertThat(upload.url()).isNotNull();
+        assertThat(upload.parts()).isNull();
+        verify(storage, never()).startMultipartUpload(any());
+    }
+
+    @Test
+    void create_bigFiles_getOneSignedUrlPerEqualPart_andALongerWindow() {
+        when(repository.createIfAbsent(any(), any(), any())).thenReturn(true);
+        when(storage.startMultipartUpload(any())).thenReturn("upload-1");
+        when(storage.presignUploadPart(any(), any(), org.mockito.ArgumentMatchers.anyInt(), anyLong(), any()))
+                .thenAnswer(i -> new PresignedUpload(URI.create("https://r2/part/" + i.getArgument(2)), Map.of()));
+        long size = 20 * MB + 5;
+
+        var upload = service.create(unprotected(size, null, null)).upload();
+
+        ArgumentCaptor<Share> saved = ArgumentCaptor.forClass(Share.class);
+        verify(repository).createIfAbsent(saved.capture(), eq(ShareService.MULTIPART_PENDING_TTL), any());
+        String key = saved.getValue().objectKey();
+        assertThat(upload.url()).isNull();
+        assertThat(upload.partSize()).isEqualTo(8 * MB);
+        assertThat(upload.parts()).extracting(ShareDtos.UploadPart::number).containsExactly(1, 2, 3);
+        assertThat(upload.parts().get(2).url()).hasToString("https://r2/part/3");
+        verify(storage).presignUploadPart(key, "upload-1", 1, 8 * MB, ShareService.MULTIPART_URL_TTL);
+        verify(storage).presignUploadPart(key, "upload-1", 2, 8 * MB, ShareService.MULTIPART_URL_TTL);
+        verify(storage).presignUploadPart(key, "upload-1", 3, 4 * MB + 5, ShareService.MULTIPART_URL_TTL);
+        // remembered so the cleanup job can abort it if it is never finished
+        verify(repository).rememberMultipart(key, "upload-1", ShareService.MULTIPART_RECORD_TTL);
+        assertThat(ShareService.partCount(size)).isEqualTo(3);
+        assertThat(ShareService.partCount(16 * MB)).isEqualTo(2);
+    }
+
+    @Test
+    void complete_bigFile_joinsThePartsFirst() {
+        Share big = withSize(share(ShareStatus.PENDING, false), 20 * MB);
+        when(repository.find("AAAAA")).thenReturn(Optional.of(big));
+        when(repository.multipartUploadId("objects/x")).thenReturn(Optional.of("upload-1"));
+        when(storage.completeMultipartUpload("objects/x", "upload-1", 3)).thenReturn(true);
+        when(storage.objectSize("objects/x")).thenReturn(Optional.of(20 * MB));
+        when(repository.markReady(any(), any())).thenReturn(true);
+
+        service.complete("AAAAA");
+
+        verify(repository).forgetMultipart("objects/x");
+        verify(repository).markReady(any(), any());
+    }
+
+    @Test
+    void complete_bigFileWithMissingParts_isConflict_andCanBeRetried() {
+        Share big = withSize(share(ShareStatus.PENDING, false), 20 * MB);
+        when(repository.find("AAAAA")).thenReturn(Optional.of(big));
+        when(repository.multipartUploadId("objects/x")).thenReturn(Optional.of("upload-1"));
+        when(storage.completeMultipartUpload("objects/x", "upload-1", 3)).thenReturn(false);
+
+        assertStatus(() -> service.complete("AAAAA"), HttpStatus.CONFLICT);
+        verify(repository, never()).forgetMultipart(any());
+        verify(repository, never()).markReady(any(), any());
+        verify(storage, never()).delete(any());
+    }
+
+    private static Share withSize(Share s, long size) {
+        return new Share(s.code(), s.objectKey(), size, s.status(), s.remaining(), s.passwordProtected(),
+                s.authHash(), s.salt(), s.encMeta(), s.fileKey(), s.failedAttempts(), s.lifetime(), s.expiresAt());
     }
 
     // ---- info / download ----
@@ -219,6 +310,66 @@ class ShareServiceTest {
 
         assertStatus(() -> service.download("AAAAA", null, NOT_HUMAN), HttpStatus.NOT_FOUND);
         verify(storage, never()).presignDownload(any(), any());
+    }
+
+    // ---- the uploader's own share ("My files") ----
+
+    @Test
+    void create_givesTheUploaderAnOwnerToken_andStoresOnlyItsHash() {
+        when(repository.createIfAbsent(any(), any(), any())).thenReturn(true);
+
+        var response = service.create(unprotected(10, null, null));
+
+        ArgumentCaptor<String> storedHash = ArgumentCaptor.forClass(String.class);
+        verify(repository).createIfAbsent(any(), any(), storedHash.capture());
+        assertThat(response.ownerToken()).hasSizeGreaterThanOrEqualTo(43);
+        assertThat(storedHash.getValue()).isNotEqualTo(response.ownerToken());
+        assertThat(OwnerTokens.matches(response.ownerToken(), storedHash.getValue())).isTrue();
+    }
+
+    @Test
+    void ownerStatus_needsTheRightToken() {
+        when(repository.ownerHash("AAAAA")).thenReturn(Optional.of(OwnerTokens.hash("owner-secret")));
+        when(repository.find("AAAAA")).thenReturn(Optional.of(share(ShareStatus.READY, false)));
+
+        var status = service.ownerStatus("aaaaa", "owner-secret");
+        assertThat(status.status()).isEqualTo(ShareStatus.READY);
+        assertThat(status.downloadsLeft()).isEqualTo(1);
+
+        assertStatus(() -> service.ownerStatus("AAAAA", "someone-else"), HttpStatus.NOT_FOUND);
+        assertStatus(() -> service.ownerStatus("AAAAA", null), HttpStatus.NOT_FOUND);
+    }
+
+    @Test
+    void deleteNow_removesTheShareAndTheFile() {
+        when(repository.ownerHash("AAAAA")).thenReturn(Optional.of(OwnerTokens.hash("owner-secret")));
+        when(repository.deleteNow("AAAAA", NOW)).thenReturn(Optional.of("objects/x"));
+
+        service.deleteNow("AAAAA", "owner-secret");
+
+        verify(storage).delete("objects/x");
+        verify(repository).removeFromExpiryIndexIfDue("objects/x", NOW);
+    }
+
+    @Test
+    void deleteNow_withAWrongToken_deletesNothing() {
+        when(repository.ownerHash("AAAAA")).thenReturn(Optional.of(OwnerTokens.hash("owner-secret")));
+
+        assertStatus(() -> service.deleteNow("AAAAA", "guess"), HttpStatus.NOT_FOUND);
+        verify(repository, never()).deleteNow(any(), any());
+        verify(storage, never()).delete(any());
+    }
+
+    @Test
+    void deleteNow_whenR2IsDown_stillEndsTheShare_andLeavesTheFileToCleanup() {
+        when(repository.ownerHash("AAAAA")).thenReturn(Optional.of(OwnerTokens.hash("owner-secret")));
+        when(repository.deleteNow("AAAAA", NOW)).thenReturn(Optional.of("objects/x"));
+        org.mockito.Mockito.doThrow(new RuntimeException("R2 down")).when(storage).delete("objects/x");
+
+        service.deleteNow("AAAAA", "owner-secret");
+
+        // the object stays due in expiry:index, so ExpiredObjectCleaner deletes it later
+        verify(repository, never()).removeFromExpiryIndexIfDue(any(), any());
     }
 
     // ---- wrong passwords on one file (all IPs together) ----

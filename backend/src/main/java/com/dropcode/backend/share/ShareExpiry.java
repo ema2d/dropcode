@@ -21,6 +21,10 @@ enum ShareExpiry {
         this.duration = duration;
     }
 
+    String label() {
+        return label;
+    }
+
     Duration duration() {
         return duration;
     }

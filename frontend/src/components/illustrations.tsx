@@ -9,7 +9,7 @@ const ACCENT = 'var(--color-accent)'
 /** A file hovering over a ticket slot. `active` drops it in (drag over / file chosen). */
 export function DropArt({ active = false }: { active?: boolean }) {
   return (
-    <svg width="96" height="78" viewBox="0 0 96 78" aria-hidden>
+    <svg width="6rem" height="4.875rem" viewBox="0 0 96 78" aria-hidden>
       {/* the slot */}
       <rect x="14" y="58" width="68" height="12" rx="6" fill="var(--color-sunk)" />
       <rect x="22" y="62" width="52" height="4" rx="2" fill={INK} opacity="0.85" />
@@ -31,7 +31,7 @@ export function DropArt({ active = false }: { active?: boolean }) {
 /** Success: a terracotta disc with a check that draws itself. */
 export function DoneArt({ size = 56 }: { size?: number }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 56 56" aria-hidden className="animate-stamp">
+    <svg width={`${size / 16}rem`} height={`${size / 16}rem`} viewBox="0 0 56 56" aria-hidden className="animate-stamp">
       <circle cx="28" cy="28" r="26" fill={ACCENT} />
       <path className="draw-path" d="M17 29l7 7 15-16" fill="none" stroke={INK} strokeWidth="3.4" strokeLinecap="round" strokeLinejoin="round" />
     </svg>

@@ -52,6 +52,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["report"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/shares/{code}": {
         parameters: {
             query?: never;
@@ -62,7 +78,87 @@ export interface paths {
         get: operations["info"];
         put?: never;
         post?: never;
+        delete: operations["deleteNow"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/shares/{code}/owner": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ownerStatus"];
+        put?: never;
+        post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/stats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["stats"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/shares/{code}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/reports/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["dismiss"];
         options?: never;
         head?: never;
         patch?: never;
@@ -87,6 +183,16 @@ export interface components {
         CreateShareResponse: {
             code?: string;
             upload?: components["schemas"]["UploadTarget"];
+            ownerToken?: string;
+        };
+        UploadPart: {
+            /** Format: int32 */
+            number?: number;
+            /** Format: uri */
+            url?: string;
+            headers?: {
+                [key: string]: string;
+            };
         };
         UploadTarget: {
             /** Format: uri */
@@ -96,6 +202,9 @@ export interface components {
             };
             /** Format: date-time */
             expiresAt?: string;
+            /** Format: int64 */
+            partSize?: number;
+            parts?: components["schemas"]["UploadPart"][];
         };
         DownloadRequest: {
             authToken?: string;
@@ -115,6 +224,13 @@ export interface components {
             /** Format: int32 */
             downloadsLeft?: number;
         };
+        ReportRequest: {
+            code: string;
+            /** @enum {string} */
+            reason: "ILLEGAL" | "MALWARE" | "SCAM" | "COPYRIGHT" | "OTHER";
+            details?: string;
+            contact?: string;
+        };
         ShareInfoResponse: {
             protected?: boolean;
             /** Format: int64 */
@@ -124,6 +240,56 @@ export interface components {
             salt?: string;
             encMeta?: string;
             fileKey?: string;
+        };
+        OwnerStatusResponse: {
+            /** @enum {string} */
+            status?: "PENDING" | "READY";
+            /** Format: int64 */
+            size?: number;
+            /** Format: date-time */
+            expiresAt?: string;
+            /** Format: int32 */
+            downloadsLeft?: number;
+            protected?: boolean;
+        };
+        DayStats: {
+            /** Format: date */
+            date?: string;
+            /** Format: int64 */
+            uploads?: number;
+            /** Format: int64 */
+            uploadedBytes?: number;
+            /** Format: int64 */
+            protectedUploads?: number;
+            /** Format: int64 */
+            downloads?: number;
+            /** Format: int64 */
+            ownerDeletes?: number;
+            /** Format: int64 */
+            adminDeletes?: number;
+            /** Format: int64 */
+            reports?: number;
+            /** Format: int64 */
+            rateLimited?: number;
+            /** Format: int64 */
+            captchas?: number;
+        };
+        StatsResponse: {
+            days?: components["schemas"]["DayStats"][];
+            /** Format: int64 */
+            activeShares?: number;
+            /** Format: int64 */
+            openReports?: number;
+        };
+        ReportView: {
+            id?: string;
+            code?: string;
+            /** @enum {string} */
+            reason?: "ILLEGAL" | "MALWARE" | "SCAM" | "COPYRIGHT" | "OTHER";
+            details?: string;
+            contact?: string;
+            /** Format: date-time */
+            createdAt?: string;
         };
     };
     responses: never;
@@ -210,6 +376,28 @@ export interface operations {
             };
         };
     };
+    report: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReportRequest"];
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     info: {
         parameters: {
             query?: never;
@@ -231,6 +419,144 @@ export interface operations {
                 content: {
                     "*/*": components["schemas"]["ShareInfoResponse"];
                 };
+            };
+        };
+    };
+    deleteNow: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Owner-Token"?: string;
+            };
+            path: {
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ownerStatus: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Owner-Token"?: string;
+            };
+            path: {
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["OwnerStatusResponse"];
+                };
+            };
+        };
+    };
+    stats: {
+        parameters: {
+            query?: {
+                days?: number;
+            };
+            header?: {
+                "X-Admin-Token"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["StatsResponse"];
+                };
+            };
+        };
+    };
+    list: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: {
+                "X-Admin-Token"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ReportView"][];
+                };
+            };
+        };
+    };
+    delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Admin-Token"?: string;
+            };
+            path: {
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    dismiss: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Admin-Token"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

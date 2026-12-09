@@ -5,6 +5,10 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.Set;
 import java.util.UUID;
@@ -12,14 +16,24 @@ import java.util.UUID;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import com.dropcode.backend.audit.AuditEvent;
+import com.dropcode.backend.audit.AuditLog;
+import com.dropcode.backend.audit.AuditLog.Details;
 import com.dropcode.backend.security.AbuseProperties;
 import com.dropcode.backend.security.HumanCheck;
+import com.dropcode.backend.stats.Stats;
+import com.dropcode.backend.stats.Stats.Metric;
 import com.dropcode.backend.share.ShareDtos.CompleteShareResponse;
 import com.dropcode.backend.share.ShareDtos.CreateShareRequest;
 import com.dropcode.backend.share.ShareDtos.CreateShareResponse;
 import com.dropcode.backend.share.ShareDtos.DownloadRequest;
 import com.dropcode.backend.share.ShareDtos.DownloadResponse;
+import com.dropcode.backend.share.ShareDtos.OwnerStatusResponse;
 import com.dropcode.backend.share.ShareDtos.ShareInfoResponse;
+import com.dropcode.backend.share.ShareDtos.UploadPart;
 import com.dropcode.backend.share.ShareDtos.UploadTarget;
 import com.dropcode.backend.storage.PresignedUpload;
 import com.dropcode.backend.storage.StorageService;
@@ -31,7 +45,9 @@ import com.dropcode.backend.storage.StorageService;
 @Service
 class ShareService {
 
-    static final Set<Integer> ALLOWED_DOWNLOADS = Set.of(1, 3, 5, 10);
+    private static final Logger log = LoggerFactory.getLogger(ShareService.class);
+
+    static final Set<Integer> ALLOWED_DOWNLOADS = Set.of(1, 3, 5, 10, 30);
     static final Duration PENDING_TTL = Duration.ofMinutes(15);
     static final Duration UPLOAD_URL_TTL = Duration.ofMinutes(10);
     static final Duration DOWNLOAD_URL_TTL = Duration.ofSeconds(60);
@@ -39,33 +55,56 @@ class ShareService {
     static final Duration OBJECT_DELETE_GRACE = Duration.ofMinutes(2);
     static final int MAX_CODE_ATTEMPTS = 5;
 
+    /** Files above 50 MB may live at most this long: big files are for moving, not for storing. */
+    static final Duration LARGE_FILE_MAX_LIFETIME = Duration.ofHours(1);
+    /** Above this (16 MB) the file is uploaded in parts, so the browser never holds it whole. */
+    static final long MULTIPART_THRESHOLD = 16L * 1024 * 1024;
+    /** Every part but the last has exactly this size (R2 needs equal parts of at least 5 MB). */
+    static final long PART_SIZE = 8L * 1024 * 1024;
+    /** A 100 MB upload on a slow connection needs more than the 10 minutes a small file gets. */
+    static final Duration MULTIPART_URL_TTL = Duration.ofMinutes(45);
+    static final Duration MULTIPART_PENDING_TTL = Duration.ofMinutes(60);
+    /** How long the cleanup job remembers an unfinished multipart upload so it can abort it. */
+    static final Duration MULTIPART_RECORD_TTL = Duration.ofDays(2);
+
     private final ShareRepository repository;
     private final StorageService storage;
     private final CodeGenerator codes;
     private final PasswordEncoder authTokenEncoder;
     private final Clock clock;
     private final AbuseProperties abuse;
+    private final Stats stats;
+    private final AuditLog audit;
 
     ShareService(ShareRepository repository, StorageService storage, CodeGenerator codes,
-            PasswordEncoder authTokenEncoder, Clock clock, AbuseProperties abuse) {
+            PasswordEncoder authTokenEncoder, Clock clock, AbuseProperties abuse, Stats stats,
+            AuditLog audit) {
         this.repository = repository;
         this.storage = storage;
         this.codes = codes;
         this.authTokenEncoder = authTokenEncoder;
         this.clock = clock;
         this.abuse = abuse;
+        this.stats = stats;
+        this.audit = audit;
     }
 
     CreateShareResponse create(CreateShareRequest request) {
         int downloads = request.downloads() == null ? 1 : request.downloads();
         if (!ALLOWED_DOWNLOADS.contains(downloads)) {
-            throw ShareErrors.badRequest("downloads must be one of 1, 3, 5, 10");
+            throw ShareErrors.badRequest("downloads must be one of 1, 3, 5, 10, 30");
         }
         ShareExpiry expiry = ShareExpiry.fromLabel(request.expiry());
+        if (request.size() > ShareDtos.LARGE_FILE_SIZE && expiry.duration().compareTo(LARGE_FILE_MAX_LIFETIME) > 0) {
+            throw ShareErrors.badRequest("Files over 50 MB can be kept for at most 1 hour.");
+        }
         String authHash = validateKeys(request);
 
+        boolean multipart = request.size() > MULTIPART_THRESHOLD;
+        Duration pendingTtl = multipart ? MULTIPART_PENDING_TTL : PENDING_TTL;
         String objectKey = "objects/" + UUID.randomUUID();
-        Instant uploadDeadline = now().plus(PENDING_TTL);
+        String ownerToken = OwnerTokens.newToken();
+        Instant uploadDeadline = now().plus(pendingTtl);
 
         for (int attempt = 0; attempt < MAX_CODE_ATTEMPTS; attempt++) {
             String code = codes.generate();
@@ -73,14 +112,37 @@ class ShareService {
                     request.passwordProtected(), authHash, request.salt(), request.encMeta(),
                     request.fileKey(), 0, expiry.duration(), uploadDeadline);
 
-            if (repository.createIfAbsent(share, PENDING_TTL)) {
-                PresignedUpload upload = storage.presignUpload(objectKey, request.size(), UPLOAD_URL_TTL);
-                return new CreateShareResponse(code, new UploadTarget(upload.url(), upload.headers(),
-                        now().plus(UPLOAD_URL_TTL)));
+            if (repository.createIfAbsent(share, pendingTtl, OwnerTokens.hash(ownerToken))) {
+                UploadTarget target = multipart ? multipartTarget(objectKey, request.size()) : singleTarget(objectKey, request.size());
+                audit.record(AuditEvent.CREATED, new Details(Details.of(objectKey, code).shareId(), code, request.size(),
+                        request.passwordProtected(), expiry.label(), downloads, null));
+                return new CreateShareResponse(code, target, ownerToken);
             }
         }
         // ~28.6M codes: five collisions in a row means the code space is nearly full
         throw ShareErrors.unavailable("Could not allocate a share code. Please try again.");
+    }
+
+    private UploadTarget singleTarget(String objectKey, long size) {
+        PresignedUpload upload = storage.presignUpload(objectKey, size, UPLOAD_URL_TTL);
+        return new UploadTarget(upload.url(), upload.headers(), now().plus(UPLOAD_URL_TTL), null, null);
+    }
+
+    private UploadTarget multipartTarget(String objectKey, long size) {
+        String uploadId = storage.startMultipartUpload(objectKey);
+        repository.rememberMultipart(objectKey, uploadId, MULTIPART_RECORD_TTL);
+        int count = partCount(size);
+        List<UploadPart> parts = new ArrayList<>(count);
+        for (int number = 1; number <= count; number++) {
+            long partBytes = number < count ? PART_SIZE : size - PART_SIZE * (count - 1);
+            PresignedUpload part = storage.presignUploadPart(objectKey, uploadId, number, partBytes, MULTIPART_URL_TTL);
+            parts.add(new UploadPart(number, part.url(), part.headers()));
+        }
+        return new UploadTarget(null, Map.of(), now().plus(MULTIPART_URL_TTL), PART_SIZE, parts);
+    }
+
+    static int partCount(long size) {
+        return (int) ((size + PART_SIZE - 1) / PART_SIZE);
     }
 
     CompleteShareResponse complete(String rawCode) {
@@ -90,6 +152,15 @@ class ShareService {
         if (share.status() == ShareStatus.READY) {
             // Idempotent: the uploader may retry after a network error
             return new CompleteShareResponse(code, share.expiresAt(), share.remaining());
+        }
+
+        Optional<String> uploadId = repository.multipartUploadId(share.objectKey());
+        if (uploadId.isPresent()) {
+            // R2 lists the parts it received; all of them must be there before they are joined
+            if (!storage.completeMultipartUpload(share.objectKey(), uploadId.get(), partCount(share.size()))) {
+                throw ShareErrors.conflict("The file has not been uploaded yet.");
+            }
+            repository.forgetMultipart(share.objectKey());
         }
 
         long uploaded = storage.objectSize(share.objectKey())
@@ -103,6 +174,12 @@ class ShareService {
         Instant expiresAt = now().plus(share.lifetime());
         if (!repository.markReady(code, expiresAt)) {
             throw ShareErrors.notFound();
+        }
+        stats.count(Metric.UPLOADS);
+        audit.record(AuditEvent.UPLOADED, details(share, null));
+        stats.add(Metric.UPLOADED_BYTES, share.size());
+        if (share.passwordProtected()) {
+            stats.count(Metric.PROTECTED_UPLOADS);
         }
         return new CompleteShareResponse(code, expiresAt, share.remaining());
     }
@@ -124,11 +201,13 @@ class ShareService {
         if (share.passwordProtected()) {
             // Guessing spread over many IPs: the file is never locked, but bots stop here
             if (share.failedAttempts() >= abuse.shareFailuresBeforeCaptcha() && !human.passed()) {
+                stats.count(Metric.CAPTCHAS);
                 throw ShareErrors.captchaRequired();
             }
             String token = request == null ? null : request.authToken();
             if (token == null || !authTokenEncoder.matches(token, share.authHash())) {
                 repository.recordFailedAttempt(share.code());
+                audit.record(AuditEvent.WRONG_PASSWORD, details(share, null));
                 throw ShareErrors.unauthorized();
             }
         }
@@ -140,7 +219,75 @@ class ShareService {
         }
 
         URI url = storage.presignDownload(share.objectKey(), DOWNLOAD_URL_TTL);
+        stats.count(Metric.DOWNLOADS);
+        audit.record(AuditEvent.DOWNLOADED, details(share, left.getAsInt()));
         return new DownloadResponse(url, share.encMeta(), share.fileKey(), left.getAsInt());
+    }
+
+    /** The uploader looks at their own share: status, expiry, downloads left. Wrong token = same 404. */
+    OwnerStatusResponse ownerStatus(String rawCode, String ownerToken) {
+        String code = parse(rawCode);
+        requireOwner(code, ownerToken);
+        Share share = repository.find(code).orElseThrow(ShareErrors::notFound);
+        return new OwnerStatusResponse(share.status(), share.size(), share.expiresAt(), share.remaining(),
+                share.passwordProtected());
+    }
+
+    /**
+     * The uploader deletes their share before it expires: the code stops working at once and the
+     * file is removed from R2 now (or by the cleanup job within minutes if R2 is unreachable).
+     */
+    void deleteNow(String rawCode, String ownerToken) {
+        String code = parse(rawCode);
+        requireOwner(code, ownerToken);
+        deleteShareAndObject(code).ifPresent(objectKey -> {
+            stats.count(Metric.OWNER_DELETES);
+            audit.record(AuditEvent.OWNER_DELETED, Details.of(objectKey, code));
+        });
+    }
+
+    /**
+     * Admin removal after a report: no owner token needed (the caller passed AdminAuth).
+     *
+     * @return false if there was no such share (already expired or used up)
+     */
+    boolean adminDelete(String rawCode) {
+        String code = parse(rawCode);
+        Optional<String> deleted = deleteShareAndObject(code);
+        deleted.ifPresent(objectKey -> {
+            stats.count(Metric.ADMIN_DELETES);
+            audit.record(AuditEvent.ADMIN_DELETED, Details.of(objectKey, code));
+        });
+        return deleted.isPresent();
+    }
+
+    /** @return the deleted share's object key, if there was a share */
+    private Optional<String> deleteShareAndObject(String code) {
+        Instant now = now();
+        return repository.deleteNow(code, now).map(objectKey -> {
+            try {
+                storage.delete(objectKey);
+                repository.removeFromExpiryIndexIfDue(objectKey, now);
+            } catch (RuntimeException e) {
+                log.warn("Could not delete {} right away; the cleanup job will retry", objectKey, e);
+            }
+            return objectKey;
+        });
+    }
+
+    private static Details details(Share share, Integer remaining) {
+        return new Details(Details.of(share.objectKey(), share.code()).shareId(), share.code(), share.size(),
+                share.passwordProtected(), null, null, remaining);
+    }
+
+    private void requireOwner(String code, String ownerToken) {
+        boolean owner = repository.ownerHash(code)
+                .map(stored -> OwnerTokens.matches(ownerToken, stored))
+                .orElse(false);
+        if (!owner) {
+            // Unknown code, expired share or wrong token: indistinguishable on purpose
+            throw ShareErrors.notFound();
+        }
     }
 
     /** @return Argon2id hash of the authToken for protected shares, else null */

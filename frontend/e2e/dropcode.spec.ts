@@ -1,4 +1,4 @@
-import { readFile } from 'node:fs/promises'
+import { readFile, writeFile } from 'node:fs/promises'
 import { expect, test, type Page } from '@playwright/test'
 import { FakeBackend } from './fake-backend'
 
@@ -79,7 +79,8 @@ test('typing a code in Receive shows the real file name', async ({ page }) => {
   await page.goto('/')
   await page.getByRole('tab', { name: 'Receive' }).click()
   await page.getByLabel('Character 1').pressSequentially(code.toLowerCase())
-  await expect(page.getByText('hello.txt')).toBeVisible()
+  // scoped to the tool: the same name also appears under My files
+  await expect(page.getByRole('main').getByText('hello.txt')).toBeVisible()
 })
 
 test('shows the human check when the API asks for it, then retries', async ({ page }) => {
@@ -90,21 +91,57 @@ test('shows the human check when the API asks for it, then retries', async ({ pa
   await expect(page.getByText('Confirm you are human to continue.')).toBeVisible()
   await page.getByRole('button', { name: 'I am human' }).click()
 
-  await expect(page.getByText('hello.txt')).toBeVisible()
+  // scoped to the tool: the same name also appears under My files
+  await expect(page.getByRole('main').getByText('hello.txt')).toBeVisible()
   expect(backend.turnstileTokens).toEqual(['fake-turnstile-token'])
 })
 
-test('rejects files over 30 MB before uploading anything', async ({ page }) => {
+/** Big test files go through disk: Playwright cannot pass more than 50 MB as an in-memory buffer. */
+async function bigFile(name: string, size: number): Promise<string> {
+  const path = test.info().outputPath(name)
+  const data = Buffer.alloc(size)
+  for (let i = 0; i < size; i += 4096) data.writeUInt32BE((i * 2654435761) >>> 0, i)
+  await writeFile(path, data)
+  return path
+}
+
+test('rejects files over 100 MB before uploading anything', async ({ page }) => {
   await page.goto('/')
-  await page.getByTestId('file-input').setInputFiles({
-    name: 'big.bin',
-    mimeType: 'application/octet-stream',
-    buffer: Buffer.alloc(30 * 1024 * 1024),
-  })
-  await expect(page.getByRole('alert')).toHaveText('The file is larger than 30 MB.')
+  await page.getByTestId('file-input').setInputFiles(await bigFile('too-big.bin', 100 * 1024 * 1024))
+  await expect(page.getByRole('alert')).toHaveText('The file is larger than 100 MB.')
   // the file was refused, so there is nothing to send: no options, no Get code button
   await expect(page.getByRole('button', { name: 'Share file', exact: true })).toHaveCount(0)
   expect(backend.shares.size).toBe(0)
+})
+
+test('a 60 MB file: kept 1 hour at most, uploaded in parts, downloaded intact', async ({ page }) => {
+  test.setTimeout(120_000)
+  const path = await bigFile('video.bin', 60 * 1024 * 1024)
+  await page.goto('/')
+  await page.getByTestId('file-input').setInputFiles(path)
+
+  // over 50 MB: only 15 minutes or 1 hour can be picked
+  await expect(page.getByText('Files over 50 MB are kept for 1 hour at most.')).toBeVisible()
+  const expiry = page.getByLabel('Expires after')
+  await expect(expiry.locator('option')).toHaveText(['15 minutes', '1 hour'])
+
+  await page.getByRole('button', { name: 'Share file', exact: true }).click()
+  const code = (await page.getByTestId('share-code').textContent({ timeout: 60_000 }))!.trim()
+
+  // stored encrypted, joined from equal 8 MB parts, a few at a time
+  const stored = backend.objects.get(code)!
+  expect(stored.length).toBeGreaterThan(60 * 1024 * 1024)
+  expect(backend.maxPartsInFlight).toBeGreaterThan(1)
+  expect(backend.maxPartsInFlight).toBeLessThanOrEqual(3)
+
+  await page.goto(`/${code}`)
+  const [download] = await Promise.all([
+    page.waitForEvent('download', { timeout: 60_000 }),
+    page.getByRole('button', { name: 'Download', exact: true }).click(),
+  ])
+  expect(download.suggestedFilename()).toBe('video.bin')
+  const received = await readFile((await download.path())!)
+  expect(received.equals(await readFile(path))).toBe(true)
 })
 
 test('scrolling down explains why and how', async ({ page }) => {
@@ -126,11 +163,34 @@ test('contact links go to X @eemaddx in a new tab', async ({ page }) => {
   }
 })
 
+test('My files: the upload is listed on this device and can be deleted early', async ({ page }) => {
+  const code = await sendFile(page, { downloads: '30' })
+
+  await page.getByRole('link', { name: /My files/ }).click()
+  const item = page.getByRole('listitem').filter({ hasText: 'hello.txt' })
+  await expect(item).toContainText(code)
+  await expect(item).toContainText('30 downloads left')
+
+  // still listed after a reload: it lives in this browser
+  await page.reload()
+  await expect(page.getByRole('listitem').filter({ hasText: 'hello.txt' })).toBeVisible()
+
+  await page.getByRole('button', { name: 'Delete now' }).click()
+  await page.getByRole('button', { name: 'Delete for good?' }).click()
+  await expect(page.getByText('hello.txt')).toHaveCount(0)
+  expect(backend.shares.has(code)).toBe(false)
+
+  // the code no longer works for anyone
+  await page.goto(`/${code}`)
+  await expect(page.getByRole('alert')).toHaveText('No file found for this code, or it has expired.')
+})
+
 test('copy buttons confirm with a check', async ({ page, context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write'])
   const code = await sendFile(page)
-  await page.getByRole('button', { name: 'Copy', exact: true }).click()
-  await expect(page.getByRole('button', { name: 'Copied', exact: true })).toBeVisible()
+  const tool = page.getByRole('main')
+  await tool.getByRole('button', { name: 'Copy', exact: true }).click()
+  await expect(tool.getByRole('button', { name: 'Copied', exact: true })).toBeVisible()
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(code)
 })
 
@@ -146,4 +206,42 @@ test.describe('Arabic', () => {
     await expect(page.locator('html')).toHaveAttribute('dir', 'ltr')
     await expect(page.getByRole('tab', { name: 'Send' })).toBeVisible()
   })
+})
+
+test('the footer leads to the terms and the privacy page', async ({ page }) => {
+  await page.goto('/')
+  await page.getByRole('contentinfo').getByRole('link', { name: 'Terms' }).click()
+  await expect(page).toHaveURL(/\/legal\/terms$/)
+  await expect(page.getByRole('heading', { level: 1, name: 'Terms of use' })).toBeVisible()
+
+  await page.getByRole('contentinfo').getByRole('link', { name: 'Privacy' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Privacy policy' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'What data do we collect?' })).toBeVisible()
+
+  await page.getByRole('contentinfo').getByRole('link', { name: 'Security' }).click()
+  await expect(page).toHaveURL(/\/legal\/security$/)
+  await expect(page.getByRole('heading', { level: 1, name: 'Security' })).toBeVisible()
+
+  await page.getByRole('link', { name: 'Back to Dropcode' }).click()
+  await expect(page.getByRole('tab', { name: 'Send' })).toBeVisible()
+})
+
+test('a receiver can report a file; the code is filled in for them', async ({ page }) => {
+  const code = await sendFile(page)
+  await page.goto(`/${code}`)
+  await page.getByRole('link', { name: 'Report this file' }).click()
+
+  await expect(page.getByRole('heading', { level: 1, name: 'Report a file' })).toBeVisible()
+  await expect(page.getByLabel('File code')).toHaveValue(code)
+  const send = page.getByRole('button', { name: 'Send report' })
+  await expect(send).toBeDisabled() // no reason picked yet
+
+  await page.getByText('Scam or phishing').click()
+  await page.getByLabel('Details (optional)').fill('asks for my bank login')
+  await send.click()
+
+  await expect(page.getByText('Thanks, we got your report')).toBeVisible()
+  expect(backend.reports).toEqual([{ code, reason: 'SCAM', details: 'asks for my bank login' }])
+  // a report never deletes the file by itself
+  expect(backend.shares.has(code)).toBe(true)
 })

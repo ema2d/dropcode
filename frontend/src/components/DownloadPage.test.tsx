@@ -4,7 +4,9 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { I18nProvider } from '../i18n/I18nProvider'
 import { toBase64 } from '../lib/base64'
-import { deriveFromPassword, encryptBytes, encryptMeta, generateFileKey, randomSalt } from '../lib/crypto'
+import { Blob as NodeBlob } from 'node:buffer'
+import { encryptFileToBytes } from '../lib/chunked'
+import { deriveFromPassword, encryptMeta, generateFileKey, randomSalt } from '../lib/crypto'
 import { DownloadPage } from './DownloadPage'
 
 const R2_URL = 'https://r2.example/get'
@@ -37,7 +39,8 @@ function renderPage(initialCode?: string) {
 describe('DownloadPage', () => {
   it('downloads and decrypts an unprotected file end to end', async () => {
     const { key, fileKey } = await generateFileKey()
-    const encrypted = await encryptBytes(key, new TextEncoder().encode('hello dropcode'))
+    // Node's Blob: jsdom's has no arrayBuffer() (every real browser does)
+    const encrypted = await encryptFileToBytes(key, new NodeBlob(['hello dropcode']) as unknown as Blob)
     const encMeta = await encryptMeta(key, { name: 'note.txt', type: 'text/plain' })
 
     const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {

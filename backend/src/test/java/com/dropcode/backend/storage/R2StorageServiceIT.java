@@ -74,4 +74,61 @@ class R2StorageServiceIT {
         assertThat(response.statusCode()).isEqualTo(403);
         assertThat(storage.objectSize(objectKey)).isEmpty();
     }
+
+    private static final int MB = 1024 * 1024;
+
+    private int putPart(PresignedUpload part, byte[] body) throws Exception {
+        HttpRequest.Builder request = HttpRequest.newBuilder(part.url()).PUT(HttpRequest.BodyPublishers.ofByteArray(body));
+        part.headers().forEach(request::header);
+        return http.send(request.build(), HttpResponse.BodyHandlers.ofString()).statusCode();
+    }
+
+    @Test
+    void multipartUpload_joinsEqualPartsIntoOneObject() throws Exception {
+        // 8 MB + 8 MB + 1 KB, exactly how the browser cuts a large file
+        byte[][] parts = {new byte[8 * MB], new byte[8 * MB], new byte[1024]};
+        parts[2][0] = 42;
+        String uploadId = storage.startMultipartUpload(objectKey);
+
+        // not finished yet: only 2 of 3 parts
+        for (int n = 1; n <= 2; n++) {
+            assertThat(putPart(storage.presignUploadPart(objectKey, uploadId, n, parts[n - 1].length, Duration.ofMinutes(10)),
+                    parts[n - 1])).isEqualTo(200);
+        }
+        assertThat(storage.completeMultipartUpload(objectKey, uploadId, 3)).isFalse();
+
+        assertThat(putPart(storage.presignUploadPart(objectKey, uploadId, 3, 1024, Duration.ofMinutes(10)), parts[2]))
+                .isEqualTo(200);
+        assertThat(storage.completeMultipartUpload(objectKey, uploadId, 3)).isTrue();
+        assertThat(storage.objectSize(objectKey)).contains(16L * MB + 1024);
+
+        HttpResponse<byte[]> download = http.send(HttpRequest.newBuilder(storage.presignDownload(objectKey, Duration.ofSeconds(60))).build(),
+                HttpResponse.BodyHandlers.ofByteArray());
+        assertThat(download.body()).hasSize(16 * MB + 1024);
+        assertThat(download.body()[16 * MB]).isEqualTo((byte) 42);
+    }
+
+    @Test
+    void multipartPart_withWrongSize_isRejectedBySignature() throws Exception {
+        String uploadId = storage.startMultipartUpload(objectKey);
+        try {
+            PresignedUpload part = storage.presignUploadPart(objectKey, uploadId, 1, 100, Duration.ofMinutes(10));
+            assertThat(putPart(part, new byte[200])).isEqualTo(403);
+        } finally {
+            storage.abortMultipartUpload(objectKey, uploadId);
+        }
+    }
+
+    @Test
+    void abortedUpload_cannotBeCompleted_andAbortingTwiceIsHarmless() throws Exception {
+        String uploadId = storage.startMultipartUpload(objectKey);
+        assertThat(putPart(storage.presignUploadPart(objectKey, uploadId, 1, 10, Duration.ofMinutes(10)), new byte[10]))
+                .isEqualTo(200);
+
+        storage.abortMultipartUpload(objectKey, uploadId);
+        storage.abortMultipartUpload(objectKey, uploadId);
+
+        assertThat(storage.completeMultipartUpload(objectKey, uploadId, 1)).isFalse();
+        assertThat(storage.objectSize(objectKey)).isEmpty();
+    }
 }

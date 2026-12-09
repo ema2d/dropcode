@@ -174,6 +174,28 @@ class ShareRepositoryTest {
         assertThat(redis.hasKey(ShareRepository.key("GONE2"))).isFalse();
     }
 
+    @Test
+    void ownerHash_isStoredBesideTheShare() {
+        repository.createIfAbsent(pendingShare("ABC23", "objects/1"), PENDING_TTL, "hash-of-token");
+
+        assertThat(repository.ownerHash("ABC23")).contains("hash-of-token");
+        assertThat(repository.ownerHash("NOPE2")).isEmpty();
+        // the Share itself is unchanged
+        assertThat(repository.find("ABC23")).map(Share::objectKey).contains("objects/1");
+    }
+
+    @Test
+    void deleteNow_endsTheShare_andMakesTheFileDueNow() {
+        repository.createIfAbsent(pendingShare("ABC23", "objects/1"), PENDING_TTL, "h");
+        Instant now = Instant.now().truncatedTo(ChronoUnit.MILLIS);
+
+        assertThat(repository.deleteNow("ABC23", now)).contains("objects/1");
+
+        assertThat(repository.find("ABC23")).isEmpty();
+        assertThat(redis.opsForZSet().score(ShareRepository.EXPIRY_INDEX, "objects/1")).isEqualTo((double) now.toEpochMilli());
+        assertThat(repository.deleteNow("ABC23", now)).isEmpty();
+    }
+
     private static Share pendingShare(String code, String objectKey) {
         return new Share(code, objectKey, 1024, ShareStatus.PENDING, 1, false,
                 null, null, "ZW5jTWV0YQ==", "ZmlsZUtleQ==", 0, Duration.ofHours(24), expiresIn15Minutes());

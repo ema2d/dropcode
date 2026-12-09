@@ -1,11 +1,28 @@
 /// <reference types="vitest/config" />
-import { defineConfig } from 'vite'
+import { defineConfig, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { VitePWA } from 'vite-plugin-pwa'
+import { securityHeaders } from './src/lib/security-headers'
+
+/** Writes dist/_headers (Cloudflare Pages) with a CSP that names this build's API. */
+function pagesHeaders(): Plugin {
+  let apiUrl = 'http://localhost:8080'
+  return {
+    name: 'dropcode-pages-headers',
+    apply: 'build',
+    configResolved(config) {
+      apiUrl = config.env.VITE_API_URL ?? apiUrl
+    },
+    generateBundle() {
+      this.emitFile({ type: 'asset', fileName: '_headers', source: securityHeaders(apiUrl) })
+    },
+  }
+}
 
 export default defineConfig({
   plugins: [
+    pagesHeaders(),
     react(),
     tailwindcss(),
     VitePWA({
@@ -35,7 +52,7 @@ export default defineConfig({
   ],
   test: {
     environment: 'node',
-    include: ['src/**/*.test.{ts,tsx}'],
+    include: ['src/**/*.test.{ts,tsx}', 'admin/**/*.test.{ts,tsx}'],
     setupFiles: ['./src/test-setup.ts'],
   },
 })
