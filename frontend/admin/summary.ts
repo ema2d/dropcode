@@ -9,6 +9,7 @@ export type Totals = {
   rateLimited: number
   captchas: number
   deletes: number
+  installs: number
 }
 
 export function totals(days: DayStats[]): Totals {
@@ -22,6 +23,7 @@ export function totals(days: DayStats[]): Totals {
     rateLimited: sum((d) => d.rateLimited),
     captchas: sum((d) => d.captchas),
     deletes: sum((d) => d.ownerDeletes + d.adminDeletes),
+    installs: sum((d) => d.installs ?? 0),
   }
 }
 

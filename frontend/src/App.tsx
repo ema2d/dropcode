@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { DownloadPage } from './components/DownloadPage'
 import { InfoSections } from './components/InfoSections'
+import { InstallBanner } from './components/InstallBanner'
 import { LegalPage } from './components/LegalPage'
 import { MyFiles } from './components/MyFiles'
 import { ReportPage } from './components/ReportPage'
@@ -8,6 +9,8 @@ import { SiteFooter, SiteHeader } from './components/SiteChrome'
 import { UploadPage } from './components/UploadPage'
 import { useI18n } from './i18n/I18nProvider'
 import { legalTexts } from './legal/content'
+import { api } from './lib/api'
+import { countInstallOnce } from './lib/install'
 import { pageFromPath, type Page } from './lib/route'
 import { codeFromPath } from './lib/share-code'
 import { takeSharedFile } from './lib/shared-file'
@@ -16,6 +19,12 @@ type Mode = 'send' | 'receive'
 
 export function App() {
   const [page] = useState(() => pageFromPath(window.location.pathname))
+
+  // First time this device opens Dropcode as an installed app: add one to the anonymous daily total
+  useEffect(() => {
+    void countInstallOnce(() => api.event('INSTALLED'))
+  }, [])
+
   return page ? <SubPage page={page} /> : <Home />
 }
 
@@ -64,6 +73,7 @@ function Home() {
 
   return (
     <div className="min-h-dvh">
+      <InstallBanner />
       <SiteHeader home />
 
       {/* The tool: centred on every screen, with room to breathe; scroll for the rest */}

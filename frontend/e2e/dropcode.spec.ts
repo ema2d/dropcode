@@ -245,3 +245,44 @@ test('a receiver can report a file; the code is filled in for them', async ({ pa
   // a report never deletes the file by itself
   expect(backend.shares.has(code)).toBe(true)
 })
+
+test('offers to install the app once, quietly, and remembers "not now"', async ({ page }) => {
+  await page.goto('/')
+  // what Chrome / Android fire when the app can be installed
+  await page.evaluate(() => {
+    const e = new Event('beforeinstallprompt') as Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: string }> }
+    e.prompt = async () => {}
+    e.userChoice = Promise.resolve({ outcome: 'dismissed' })
+    window.dispatchEvent(e)
+  })
+  const banner = page.getByRole('complementary', { name: 'Install Dropcode' })
+  await expect(banner).toBeVisible({ timeout: 5000 })
+  await expect(banner).toContainText('It opens in one tap')
+
+  await banner.getByRole('button', { name: 'Not now' }).click()
+  await expect(banner).toHaveCount(0)
+
+  // after "not now" it stays away, even when the browser offers again
+  await page.reload()
+  await page.evaluate(() => {
+    const e = new Event('beforeinstallprompt') as Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: string }> }
+    e.prompt = async () => {}
+    e.userChoice = Promise.resolve({ outcome: 'dismissed' })
+    window.dispatchEvent(e)
+  })
+  await page.waitForTimeout(3000)
+  await expect(page.getByRole('complementary', { name: 'Install Dropcode' })).toHaveCount(0)
+})
+
+test('opening as an installed app is counted once per device', async ({ page }) => {
+  await page.emulateMedia({ media: 'screen' })
+  await page.addInitScript(() => {
+    const real = window.matchMedia.bind(window)
+    window.matchMedia = (q: string) => (q.includes('standalone') ? ({ matches: true, media: q } as MediaQueryList) : real(q))
+  })
+  await page.goto('/')
+  await expect.poll(() => backend.events).toEqual(['INSTALLED'])
+  await page.reload()
+  await page.waitForTimeout(1000)
+  expect(backend.events).toEqual(['INSTALLED'])
+})

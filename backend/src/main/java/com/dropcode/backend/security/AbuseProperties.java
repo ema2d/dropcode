@@ -11,6 +11,7 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  *                              download of that file needs Turnstile. Stops guessing spread over many IPs
  *                              without ever locking the file for the people it was shared with.
  * @param reportsPerHour        "Report a file" submissions per IP and hour: enough for a real report, too few to spam.
+ * @param eventsPerHour         anonymous app events (e.g. "installed") per IP and hour: enough for real use, useless for inflating the count.
  * @param reportAlertsPerHour   Telegram alerts per hour for all reports together; extra reports are still stored.
  * @param adminFailuresPer15Minutes wrong admin tokens per IP before that IP waits; correct use is never limited.
  * @param trustCloudflareHeader read the client IP from {@code CF-Connecting-IP}. Enable only when
@@ -32,6 +33,7 @@ public record AbuseProperties(
         @DefaultValue("5") int reportsPerHour,
         @DefaultValue("10") int adminFailuresPer15Minutes,
         @DefaultValue("20") int reportAlertsPerHour,
+        @DefaultValue("5") int eventsPerHour,
         @DefaultValue("false") boolean trustCloudflareHeader,
         @DefaultValue(AbuseProperties.TURNSTILE_TEST_SECRET) String turnstileSecretKey) {
 

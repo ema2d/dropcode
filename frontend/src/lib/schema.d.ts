@@ -68,6 +68,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["record"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/shares/{code}": {
         parameters: {
             query?: never;
@@ -124,6 +140,38 @@ export interface paths {
             cookie?: never;
         };
         get: operations["list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/audit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["search"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/audit.csv": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["export"];
         put?: never;
         post?: never;
         delete?: never;
@@ -231,6 +279,10 @@ export interface components {
             details?: string;
             contact?: string;
         };
+        EventRequest: {
+            /** @enum {string} */
+            type: "INSTALLED";
+        };
         ShareInfoResponse: {
             protected?: boolean;
             /** Format: int64 */
@@ -273,6 +325,8 @@ export interface components {
             rateLimited?: number;
             /** Format: int64 */
             captchas?: number;
+            /** Format: int64 */
+            installs?: number;
         };
         StatsResponse: {
             days?: components["schemas"]["DayStats"][];
@@ -290,6 +344,26 @@ export interface components {
             contact?: string;
             /** Format: date-time */
             createdAt?: string;
+        };
+        Entry: {
+            id?: string;
+            /** Format: date-time */
+            at?: string;
+            type?: string;
+            shareId?: string;
+            code?: string;
+            ip?: string;
+            country?: string;
+            device?: string;
+            userAgent?: string;
+            /** Format: int64 */
+            size?: number;
+            passwordProtected?: boolean;
+            expiry?: string;
+            /** Format: int32 */
+            downloads?: number;
+            /** Format: int32 */
+            remaining?: number;
         };
     };
     responses: never;
@@ -391,6 +465,28 @@ export interface operations {
         responses: {
             /** @description Accepted */
             202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    record: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EventRequest"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -513,6 +609,51 @@ export interface operations {
                 content: {
                     "*/*": components["schemas"]["ReportView"][];
                 };
+            };
+        };
+    };
+    search: {
+        parameters: {
+            query?: {
+                q?: string;
+                limit?: number;
+            };
+            header?: {
+                "X-Admin-Token"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["Entry"][];
+                };
+            };
+        };
+    };
+    export: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Admin-Token"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

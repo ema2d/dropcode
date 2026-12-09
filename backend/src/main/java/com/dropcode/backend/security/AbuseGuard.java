@@ -56,6 +56,10 @@ public class AbuseGuard {
         enforce("rl:create-large:h:" + ip, HOUR, props.largeCreatesPerHour());
     }
 
+    public void checkEvent(String ip) {
+        enforce("rl:event:h:" + ip, HOUR, props.eventsPerHour());
+    }
+
     public void checkReport(String ip) {
         enforce("rl:report:h:" + ip, HOUR, props.reportsPerHour());
     }

@@ -11,6 +11,7 @@ export type DayStats = {
   reports: number
   rateLimited: number
   captchas: number
+  installs: number
 }
 export type StatsResponse = { days: DayStats[]; activeShares: number; openReports: number }
 export type ReportReason = 'ILLEGAL' | 'MALWARE' | 'SCAM' | 'COPYRIGHT' | 'OTHER'

@@ -102,6 +102,11 @@ export const api = {
     await send(sharePath(code), { method: 'DELETE', headers: { 'X-Owner-Token': ownerToken } })
   },
 
+  /** Anonymous app event; only a daily total is kept on the server. */
+  event: async (type: 'INSTALLED') => {
+    await send('/api/v1/events', { method: 'POST', body: JSON.stringify({ type }) })
+  },
+
   /** "Report a file": stored for review, never deletes anything by itself. */
   report: async (body: ReportRequest) => {
     await send('/api/v1/reports', { method: 'POST', body: JSON.stringify(body) })

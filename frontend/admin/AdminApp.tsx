@@ -163,7 +163,7 @@ function Dashboard({ token, onBadToken }: { token: string; onBadToken: () => voi
 
       {stats && t && (
         <>
-          <section aria-label="الأرقام" className="grid grid-cols-2 gap-3 md:grid-cols-4">
+          <section aria-label="الأرقام" className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
             <Tile label="ملفات انرفعت" value={num(t.uploads)} />
             <Tile label="تحميلات" value={num(t.downloads)} />
             <Tile label="الحجم المرفوع" value={bytes(t.uploadedBytes)} />
@@ -172,6 +172,7 @@ function Dashboard({ token, onBadToken }: { token: string; onBadToken: () => voi
             <Tile label="بلاغات تنتظرك" value={num(stats.openReports)} strong={stats.openReports > 0} note="الآن" />
             <Tile label="مرات الحظر المؤقت" value={num(t.rateLimited)} note="محاولات كثيرة من نفس الجهاز" />
             <Tile label="مرات طلب التحقق" value={num(t.captchas)} note="Turnstile" />
+            <Tile label="ثبّتوا التطبيق" value={num(t.installs)} note="أجهزة فتحت Dropcode كتطبيق أول مرة" />
           </section>
 
           <section aria-label="الرسوم" className="grid gap-4 lg:grid-cols-3">

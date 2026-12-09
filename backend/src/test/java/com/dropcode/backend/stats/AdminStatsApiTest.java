@@ -96,6 +96,24 @@ class AdminStatsApiTest {
     }
 
     @Test
+    void countsInstalls_anonymously_andLimitsThemPerIp() throws Exception {
+        for (int i = 0; i < 5; i++) {
+            mvc.perform(post("/api/v1/events").contentType(MediaType.APPLICATION_JSON)
+                    .content("{\"type\":\"INSTALLED\"}").with(ip("10.2.2.1"))).andExpect(status().isNoContent());
+        }
+        // a 6th from the same IP in the hour cannot inflate the count
+        mvc.perform(post("/api/v1/events").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"type\":\"INSTALLED\"}").with(ip("10.2.2.1"))).andExpect(status().isTooManyRequests());
+        mvc.perform(post("/api/v1/events").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"type\":\"SOMETHING\"}").with(ip("10.2.2.2"))).andExpect(status().isBadRequest());
+
+        mvc.perform(get("/api/v1/admin/stats").param("days", "1").header("X-Admin-Token", ADMIN_TOKEN).with(ip("10.2.2.9")))
+                .andExpect(jsonPath("$.days[0].installs").value(5));
+        // only the number is kept: nothing about who installed
+        assertThat(redis.keys("audit:*")).isEmpty();
+    }
+
+    @Test
     void needsTheAdminToken_andClampsTheRange() throws Exception {
         mvc.perform(get("/api/v1/admin/stats").with(ip("10.2.1.1"))).andExpect(status().isNotFound());
         mvc.perform(get("/api/v1/admin/stats").param("days", "1000").header("X-Admin-Token", ADMIN_TOKEN).with(ip("10.2.1.1")))

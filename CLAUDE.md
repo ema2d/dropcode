@@ -120,6 +120,8 @@ Done and merged to `main`:
 
 23. Sizing on every screen: `html { font-size: clamp(100%, 55% + 0.6vw, 150%) }` in `index.css` (16px phones/tablets, ~17.6px MacBook 1470, ~20px Full HD, 24px 2K+); the UI is in rem so it all scales. Rule: no px sizes in components (icons, `LogoMark`, `DoneArt`, hero arrow and SVGs use rem). Logo bigger (mark 30px→`md:size-9`, word 1.375rem→`md:1.625rem`), hero circle adds `lg:size-52`, QR rendered at 480px for sharpness. Checked 5 pages × 8 widths (320–2560) × ar/en: no horizontal overflow.
 
+24. Install the app (branch `feat/install-banner`): `InstallBanner` (slim strip above the header on the home page, after 2.5 s; Chrome/Edge/Android use `beforeinstallprompt` → "Install" button; iPhone/iPad show "Share → Add to Home Screen"; Mac Safari "File → Add to Dock"; Firefox desktop nothing; hidden when already installed; "Not now" hides it for 30 days in localStorage). Installs counted anonymously: the first time a device opens Dropcode in standalone mode the app sends `POST /api/v1/events {type: INSTALLED}` once (`lib/install.ts countInstallOnce`, localStorage flag) → `Stats.Metric.INSTALLS` daily total (no IP, no log entry; `rl:event:h` 5/h per IP). Admin tile "ثبّتوا التطبيق".
+
 Deploy happens only when the project is 100% ready (Emad's decision).
 
 Notes: Emad wants few pushes — commit locally on a feature branch and push/PR/merge only at big milestones (several roadmap items together) or when asked. `gh` CLI is not installed — Claude opens/merges PRs via the built-in browser (Emad signed in to GitHub there). In Claude's shell `docker` is not on PATH; use `/Applications/Docker.app/Contents/Resources/bin/docker` (`/usr/local/bin/docker` points to OrbStack).

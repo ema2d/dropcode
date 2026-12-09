@@ -4,7 +4,7 @@ import { niceBytesMax, niceMax, protectedShare, totals } from './summary'
 
 const day = (over: Partial<DayStats>): DayStats => ({
   date: '2026-12-01', uploads: 0, uploadedBytes: 0, protectedUploads: 0, downloads: 0,
-  ownerDeletes: 0, adminDeletes: 0, reports: 0, rateLimited: 0, captchas: 0, ...over,
+  ownerDeletes: 0, adminDeletes: 0, reports: 0, rateLimited: 0, captchas: 0, installs: 0, ...over,
 })
 
 describe('admin summary', () => {
