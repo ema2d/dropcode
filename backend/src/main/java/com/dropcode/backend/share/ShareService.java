@@ -5,6 +5,10 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.Set;
 import java.util.UUID;
@@ -26,6 +30,7 @@ import com.dropcode.backend.share.ShareDtos.DownloadRequest;
 import com.dropcode.backend.share.ShareDtos.DownloadResponse;
 import com.dropcode.backend.share.ShareDtos.OwnerStatusResponse;
 import com.dropcode.backend.share.ShareDtos.ShareInfoResponse;
+import com.dropcode.backend.share.ShareDtos.UploadPart;
 import com.dropcode.backend.share.ShareDtos.UploadTarget;
 import com.dropcode.backend.storage.PresignedUpload;
 import com.dropcode.backend.storage.StorageService;
@@ -46,6 +51,18 @@ class ShareService {
     /** After the last download the R2 object lives this long, so the GET just handed out can finish. */
     static final Duration OBJECT_DELETE_GRACE = Duration.ofMinutes(2);
     static final int MAX_CODE_ATTEMPTS = 5;
+
+    /** Files above 50 MB may live at most this long: big files are for moving, not for storing. */
+    static final Duration LARGE_FILE_MAX_LIFETIME = Duration.ofHours(1);
+    /** Above this (16 MB) the file is uploaded in parts, so the browser never holds it whole. */
+    static final long MULTIPART_THRESHOLD = 16L * 1024 * 1024;
+    /** Every part but the last has exactly this size (R2 needs equal parts of at least 5 MB). */
+    static final long PART_SIZE = 8L * 1024 * 1024;
+    /** A 100 MB upload on a slow connection needs more than the 10 minutes a small file gets. */
+    static final Duration MULTIPART_URL_TTL = Duration.ofMinutes(45);
+    static final Duration MULTIPART_PENDING_TTL = Duration.ofMinutes(60);
+    /** How long the cleanup job remembers an unfinished multipart upload so it can abort it. */
+    static final Duration MULTIPART_RECORD_TTL = Duration.ofDays(2);
 
     private final ShareRepository repository;
     private final StorageService storage;
@@ -72,11 +89,16 @@ class ShareService {
             throw ShareErrors.badRequest("downloads must be one of 1, 3, 5, 10, 30");
         }
         ShareExpiry expiry = ShareExpiry.fromLabel(request.expiry());
+        if (request.size() > ShareDtos.LARGE_FILE_SIZE && expiry.duration().compareTo(LARGE_FILE_MAX_LIFETIME) > 0) {
+            throw ShareErrors.badRequest("Files over 50 MB can be kept for at most 1 hour.");
+        }
         String authHash = validateKeys(request);
 
+        boolean multipart = request.size() > MULTIPART_THRESHOLD;
+        Duration pendingTtl = multipart ? MULTIPART_PENDING_TTL : PENDING_TTL;
         String objectKey = "objects/" + UUID.randomUUID();
         String ownerToken = OwnerTokens.newToken();
-        Instant uploadDeadline = now().plus(PENDING_TTL);
+        Instant uploadDeadline = now().plus(pendingTtl);
 
         for (int attempt = 0; attempt < MAX_CODE_ATTEMPTS; attempt++) {
             String code = codes.generate();
@@ -84,14 +106,35 @@ class ShareService {
                     request.passwordProtected(), authHash, request.salt(), request.encMeta(),
                     request.fileKey(), 0, expiry.duration(), uploadDeadline);
 
-            if (repository.createIfAbsent(share, PENDING_TTL, OwnerTokens.hash(ownerToken))) {
-                PresignedUpload upload = storage.presignUpload(objectKey, request.size(), UPLOAD_URL_TTL);
-                return new CreateShareResponse(code, new UploadTarget(upload.url(), upload.headers(),
-                        now().plus(UPLOAD_URL_TTL)), ownerToken);
+            if (repository.createIfAbsent(share, pendingTtl, OwnerTokens.hash(ownerToken))) {
+                UploadTarget target = multipart ? multipartTarget(objectKey, request.size()) : singleTarget(objectKey, request.size());
+                return new CreateShareResponse(code, target, ownerToken);
             }
         }
         // ~28.6M codes: five collisions in a row means the code space is nearly full
         throw ShareErrors.unavailable("Could not allocate a share code. Please try again.");
+    }
+
+    private UploadTarget singleTarget(String objectKey, long size) {
+        PresignedUpload upload = storage.presignUpload(objectKey, size, UPLOAD_URL_TTL);
+        return new UploadTarget(upload.url(), upload.headers(), now().plus(UPLOAD_URL_TTL), null, null);
+    }
+
+    private UploadTarget multipartTarget(String objectKey, long size) {
+        String uploadId = storage.startMultipartUpload(objectKey);
+        repository.rememberMultipart(objectKey, uploadId, MULTIPART_RECORD_TTL);
+        int count = partCount(size);
+        List<UploadPart> parts = new ArrayList<>(count);
+        for (int number = 1; number <= count; number++) {
+            long partBytes = number < count ? PART_SIZE : size - PART_SIZE * (count - 1);
+            PresignedUpload part = storage.presignUploadPart(objectKey, uploadId, number, partBytes, MULTIPART_URL_TTL);
+            parts.add(new UploadPart(number, part.url(), part.headers()));
+        }
+        return new UploadTarget(null, Map.of(), now().plus(MULTIPART_URL_TTL), PART_SIZE, parts);
+    }
+
+    static int partCount(long size) {
+        return (int) ((size + PART_SIZE - 1) / PART_SIZE);
     }
 
     CompleteShareResponse complete(String rawCode) {
@@ -101,6 +144,15 @@ class ShareService {
         if (share.status() == ShareStatus.READY) {
             // Idempotent: the uploader may retry after a network error
             return new CompleteShareResponse(code, share.expiresAt(), share.remaining());
+        }
+
+        Optional<String> uploadId = repository.multipartUploadId(share.objectKey());
+        if (uploadId.isPresent()) {
+            // R2 lists the parts it received; all of them must be there before they are joined
+            if (!storage.completeMultipartUpload(share.objectKey(), uploadId.get(), partCount(share.size()))) {
+                throw ShareErrors.conflict("The file has not been uploaded yet.");
+            }
+            repository.forgetMultipart(share.objectKey());
         }
 
         long uploaded = storage.objectSize(share.objectKey())

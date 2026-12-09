@@ -18,7 +18,9 @@ Replace `example.com` with your domain: frontend `example.com`, API `api.example
      }
    ]
    ```
-4. **Lifecycle rule** (bucket → Settings → Object lifecycle rules): delete objects with prefix `objects/` after **8 days**. This is the safety net behind the cleanup job.
+4. **Lifecycle rules** (bucket → Settings → Object lifecycle rules), the safety nets behind the cleanup job:
+   - delete objects with prefix `objects/` after **8 days**;
+   - **abort incomplete multipart uploads after 1 day** (a large upload that was never finished leaves invisible parts that are still billed as storage).
 
 ## 2. Cloudflare Turnstile (dashboard → Turnstile)
 

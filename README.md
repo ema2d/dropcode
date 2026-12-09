@@ -3,7 +3,7 @@
 Send a file from one device to another with a **5-character code**. Upload on your laptop, type `K7M2Q` on your phone, download. Files are **encrypted in the browser** before they leave the device, and they **never pass through the API server**.
 
 - Codes use 31 unambiguous characters (no `0/O/1/I/L`), so they're easy to read aloud: ~28.6 M combinations.
-- Choose 1/3/5/10/30 downloads and 15 min (default) / 1 h / 24 h / 7 days expiry. Max 30 MB.
+- Choose 1/3/5/10/30 downloads and 15 min (default) / 1 h / 24 h / 7 days expiry. Max 100 MB; files over 50 MB are kept for 1 hour at most. Large files are encrypted and uploaded in 8 MB parts.
 - Optional password → end-to-end encryption (the server can't decrypt).
 - Arabic (RTL) and English, installable PWA, Android "Share to Dropcode".
 
@@ -61,6 +61,7 @@ See [`docs/adr`](docs/adr):
 2. [Redis + Lua for atomic share state](docs/adr/0002-redis-lua.md)
 3. [Client-side encryption](docs/adr/0003-client-side-encryption.md)
 4. [Wrong passwords never lock a share](docs/adr/0004-no-share-lockout.md)
+5. [Chunked encryption and multipart upload for large files](docs/adr/0005-chunked-encryption.md)
 
 ## API
 

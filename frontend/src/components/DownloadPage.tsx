@@ -1,8 +1,9 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { useI18n } from '../i18n/I18nProvider'
-import { ApiError, api, fetchEncryptedFile, type ShareInfo } from '../lib/api'
+import { ApiError, api, type ShareInfo } from '../lib/api'
 import { fromBase64 } from '../lib/base64'
-import { decryptBytes, decryptMeta, deriveFromPassword, importFileKey, type FileMeta } from '../lib/crypto'
+import { decryptMeta, deriveFromPassword, importFileKey, type FileMeta } from '../lib/crypto'
+import { downloadDecrypted } from '../lib/transfer'
 import { formatBytes, formatExpiry, saveBlob } from '../lib/format'
 import { CodeInput } from './CodeInput'
 import { ClockIcon, EyeIcon, EyeOffIcon, FileIcon, FlagIcon, LockIcon } from './icons'
@@ -14,7 +15,7 @@ type Phase =
   | { kind: 'enter' }
   | { kind: 'lookup' }
   | { kind: 'found'; code: string; info: ShareInfo; meta?: FileMeta }
-  | { kind: 'downloading'; code: string; info: ShareInfo; meta?: FileMeta; step: 'downloading' | 'decrypting' }
+  | { kind: 'downloading'; code: string; info: ShareInfo; meta?: FileMeta; step: 'downloading' | 'decrypting'; progress?: number }
   | { kind: 'done'; code: string; name: string }
 
 /**
@@ -80,17 +81,16 @@ export function DownloadPage({ initialCode }: { initialCode?: string }) {
       }
       const grant = await withCaptcha((token) => api.download(code, authToken, token))
       key ??= await importFileKey(grant.fileKey ?? '')
-      const encrypted = await fetchEncryptedFile(grant.url ?? '')
-
-      setPhase({ kind: 'downloading', code, info, meta: knownMeta, step: 'decrypting' })
-      let plain: ArrayBuffer
       let meta
       try {
-        plain = await decryptBytes(key, encrypted)
         meta = await decryptMeta(key, grant.encMeta ?? '')
       } catch {
         throw new Error('decrypt')
       }
+      // Decrypted while it downloads, chunk by chunk (ApiError on network trouble, Error on bad data)
+      const plain = await downloadDecrypted(grant.url ?? '', key, info.size ?? 0, (p) =>
+        setPhase({ kind: 'downloading', code, info, meta: knownMeta, step: p < 1 ? 'downloading' : 'decrypting', progress: p }),
+      )
       saveBlob(plain, meta.name)
       setPhase({ kind: 'done', code, name: meta.name })
     } catch (e) {
@@ -175,7 +175,7 @@ export function DownloadPage({ initialCode }: { initialCode?: string }) {
               onClick={download}
               disabled={phase.kind === 'downloading' || (phase.info.protected && !password)}
               busyLabel={phase.kind === 'downloading' ? t(phase.step) : undefined}
-              progress={phase.kind === 'downloading' ? (phase.step === 'downloading' ? 0.5 : 0.9) : undefined}
+              progress={phase.kind === 'downloading' ? 0.05 + (phase.progress ?? 0) * 0.9 : undefined}
             >
               {t('download')}
             </PrimaryButton>

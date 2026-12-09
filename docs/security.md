@@ -15,7 +15,8 @@ How Dropcode protects files and the service, and how it was tested. Last full re
 |---|---|
 | Guessing codes | 28.6M codes; per-IP limits (10/min, 50/h); Turnstile after 3 unknown codes; one generic 404 for unknown, expired, used-up and pending codes |
 | Guessing a file's password | 5 wrong passwords per IP per 15 min; after 100 wrong passwords on one file (all IPs), every download needs Turnstile. Never a lockout, so one person typing it wrong cannot block the others |
-| Upload spam | 10 uploads per IP per hour; 30 MB per file; size signed into the upload URL |
+| Upload spam | 10 uploads per IP per hour, of which at most 3 over 50 MB; 100 MB per file; files over 50 MB live at most 1 hour; the size of the file (or of every part) is signed into its upload URL |
+| Unfinished large uploads | The upload id is kept in Redis (`mpu:*`); the cleanup job aborts the upload when its window ends, and an R2 lifecycle rule aborts anything unfinished after 1 day |
 | Huge requests (memory exhaustion) | Request bodies over 32 KB are refused before they are read (`RequestSizeLimitFilter`), chunked bodies are cut off at the same size |
 | Faked client IP | `CF-Connecting-IP` is used only with `TRUST_CLOUDFLARE_HEADER=true`, must be a valid IP; the Railway public domain is removed so the API is reachable only through Cloudflare. `X-Forwarded-For` is ignored |
 | XSS / data exfiltration | React escaping, no `innerHTML`; strict CSP generated at build time: scripts only from self and Turnstile, connections only to the API, R2 and Turnstile, `object-src 'none'`, `frame-ancestors 'none'` |

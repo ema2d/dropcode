@@ -1,4 +1,4 @@
-import { readFile } from 'node:fs/promises'
+import { readFile, writeFile } from 'node:fs/promises'
 import { expect, test, type Page } from '@playwright/test'
 import { FakeBackend } from './fake-backend'
 
@@ -96,17 +96,52 @@ test('shows the human check when the API asks for it, then retries', async ({ pa
   expect(backend.turnstileTokens).toEqual(['fake-turnstile-token'])
 })
 
-test('rejects files over 30 MB before uploading anything', async ({ page }) => {
+/** Big test files go through disk: Playwright cannot pass more than 50 MB as an in-memory buffer. */
+async function bigFile(name: string, size: number): Promise<string> {
+  const path = test.info().outputPath(name)
+  const data = Buffer.alloc(size)
+  for (let i = 0; i < size; i += 4096) data.writeUInt32BE((i * 2654435761) >>> 0, i)
+  await writeFile(path, data)
+  return path
+}
+
+test('rejects files over 100 MB before uploading anything', async ({ page }) => {
   await page.goto('/')
-  await page.getByTestId('file-input').setInputFiles({
-    name: 'big.bin',
-    mimeType: 'application/octet-stream',
-    buffer: Buffer.alloc(30 * 1024 * 1024),
-  })
-  await expect(page.getByRole('alert')).toHaveText('The file is larger than 30 MB.')
+  await page.getByTestId('file-input').setInputFiles(await bigFile('too-big.bin', 100 * 1024 * 1024))
+  await expect(page.getByRole('alert')).toHaveText('The file is larger than 100 MB.')
   // the file was refused, so there is nothing to send: no options, no Get code button
   await expect(page.getByRole('button', { name: 'Share file', exact: true })).toHaveCount(0)
   expect(backend.shares.size).toBe(0)
+})
+
+test('a 60 MB file: kept 1 hour at most, uploaded in parts, downloaded intact', async ({ page }) => {
+  test.setTimeout(120_000)
+  const path = await bigFile('video.bin', 60 * 1024 * 1024)
+  await page.goto('/')
+  await page.getByTestId('file-input').setInputFiles(path)
+
+  // over 50 MB: only 15 minutes or 1 hour can be picked
+  await expect(page.getByText('Files over 50 MB are kept for 1 hour at most.')).toBeVisible()
+  const expiry = page.getByLabel('Expires after')
+  await expect(expiry.locator('option')).toHaveText(['15 minutes', '1 hour'])
+
+  await page.getByRole('button', { name: 'Share file', exact: true }).click()
+  const code = (await page.getByTestId('share-code').textContent({ timeout: 60_000 }))!.trim()
+
+  // stored encrypted, joined from equal 8 MB parts, a few at a time
+  const stored = backend.objects.get(code)!
+  expect(stored.length).toBeGreaterThan(60 * 1024 * 1024)
+  expect(backend.maxPartsInFlight).toBeGreaterThan(1)
+  expect(backend.maxPartsInFlight).toBeLessThanOrEqual(3)
+
+  await page.goto(`/${code}`)
+  const [download] = await Promise.all([
+    page.waitForEvent('download', { timeout: 60_000 }),
+    page.getByRole('button', { name: 'Download', exact: true }).click(),
+  ])
+  expect(download.suggestedFilename()).toBe('video.bin')
+  const received = await readFile((await download.path())!)
+  expect(received.equals(await readFile(path))).toBe(true)
 })
 
 test('scrolling down explains why and how', async ({ page }) => {

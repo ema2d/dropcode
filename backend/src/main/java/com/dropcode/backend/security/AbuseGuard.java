@@ -51,6 +51,11 @@ public class AbuseGuard {
         enforce("rl:owner:m:" + ip, MINUTE, props.ownerRequestsPerMinute());
     }
 
+    /** Files over 50 MB: a few per hour, so nobody can use Dropcode as free bulk storage. */
+    public void checkLargeCreate(String ip) {
+        enforce("rl:create-large:h:" + ip, HOUR, props.largeCreatesPerHour());
+    }
+
     public void checkReport(String ip) {
         enforce("rl:report:h:" + ip, HOUR, props.reportsPerHour());
     }

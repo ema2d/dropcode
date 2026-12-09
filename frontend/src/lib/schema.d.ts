@@ -100,6 +100,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/stats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["stats"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/reports": {
         parameters: {
             query?: never;
@@ -169,6 +185,15 @@ export interface components {
             upload?: components["schemas"]["UploadTarget"];
             ownerToken?: string;
         };
+        UploadPart: {
+            /** Format: int32 */
+            number?: number;
+            /** Format: uri */
+            url?: string;
+            headers?: {
+                [key: string]: string;
+            };
+        };
         UploadTarget: {
             /** Format: uri */
             url?: string;
@@ -177,6 +202,9 @@ export interface components {
             };
             /** Format: date-time */
             expiresAt?: string;
+            /** Format: int64 */
+            partSize?: number;
+            parts?: components["schemas"]["UploadPart"][];
         };
         DownloadRequest: {
             authToken?: string;
@@ -223,6 +251,35 @@ export interface components {
             /** Format: int32 */
             downloadsLeft?: number;
             protected?: boolean;
+        };
+        DayStats: {
+            /** Format: date */
+            date?: string;
+            /** Format: int64 */
+            uploads?: number;
+            /** Format: int64 */
+            uploadedBytes?: number;
+            /** Format: int64 */
+            protectedUploads?: number;
+            /** Format: int64 */
+            downloads?: number;
+            /** Format: int64 */
+            ownerDeletes?: number;
+            /** Format: int64 */
+            adminDeletes?: number;
+            /** Format: int64 */
+            reports?: number;
+            /** Format: int64 */
+            rateLimited?: number;
+            /** Format: int64 */
+            captchas?: number;
+        };
+        StatsResponse: {
+            days?: components["schemas"]["DayStats"][];
+            /** Format: int64 */
+            activeShares?: number;
+            /** Format: int64 */
+            openReports?: number;
         };
         ReportView: {
             id?: string;
@@ -407,6 +464,30 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["OwnerStatusResponse"];
+                };
+            };
+        };
+    };
+    stats: {
+        parameters: {
+            query?: {
+                days?: number;
+            };
+            header?: {
+                "X-Admin-Token"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["StatsResponse"];
                 };
             };
         };

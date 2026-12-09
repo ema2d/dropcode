@@ -6,6 +6,7 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
 /**
  * Abuse limits, all per client IP.
  *
+ * @param largeCreatesPerHour   uploads over 50 MB per IP and hour (they also count towards createsPerHour).
  * @param shareFailuresBeforeCaptcha wrong passwords on one file, from all IPs together, after which every
  *                              download of that file needs Turnstile. Stops guessing spread over many IPs
  *                              without ever locking the file for the people it was shared with.
@@ -21,6 +22,7 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
 @ConfigurationProperties(prefix = "dropcode.abuse")
 public record AbuseProperties(
         @DefaultValue("10") int createsPerHour,
+        @DefaultValue("3") int largeCreatesPerHour,
         @DefaultValue("10") int lookupsPerMinute,
         @DefaultValue("50") int lookupsPerHour,
         @DefaultValue("3") int badCodesBeforeCaptcha,

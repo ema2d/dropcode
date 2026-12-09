@@ -48,7 +48,12 @@ class ShareController {
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     CreateShareResponse create(@Valid @RequestBody CreateShareRequest request, HttpServletRequest http) {
-        guard.checkCreate(ips.resolve(http));
+        String ip = ips.resolve(http);
+        // Large-file limit first: a refused large upload must not use up the normal quota
+        if (request.size() > ShareDtos.LARGE_FILE_SIZE) {
+            guard.checkLargeCreate(ip);
+        }
+        guard.checkCreate(ip);
         return service.create(request);
     }
 

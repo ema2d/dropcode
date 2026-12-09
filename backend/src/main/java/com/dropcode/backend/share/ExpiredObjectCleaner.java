@@ -51,6 +51,11 @@ class ExpiredObjectCleaner {
             int deletedInBatch = 0;
             for (String objectKey : due) {
                 try {
+                    // A large upload that was never finished leaves parts, not an object: abort them
+                    repository.multipartUploadId(objectKey).ifPresent(uploadId -> {
+                        storage.abortMultipartUpload(objectKey, uploadId);
+                        repository.forgetMultipart(objectKey);
+                    });
                     storage.delete(objectKey);
                     // Only remove after R2 confirmed, so a failure is retried next run
                     repository.removeFromExpiryIndexIfDue(objectKey, now);

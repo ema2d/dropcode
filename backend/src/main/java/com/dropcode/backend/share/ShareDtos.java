@@ -2,6 +2,7 @@ package com.dropcode.backend.share;
 
 import java.net.URI;
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
@@ -15,7 +16,10 @@ import jakarta.validation.constraints.Size;
 /** Request and response bodies for {@code /api/v1/shares}. */
 final class ShareDtos {
 
-    static final long MAX_FILE_SIZE = 30L * 1024 * 1024;
+    /** Largest encrypted file: 100 MB. */
+    static final long MAX_FILE_SIZE = 100L * 1024 * 1024;
+    /** Above this (50 MB) a file may be kept for at most 1 hour, and only a few may be uploaded per hour. */
+    static final long LARGE_FILE_SIZE = 50L * 1024 * 1024;
     private static final String BASE64 = "^[A-Za-z0-9+/=_-]*$";
 
     private ShareDtos() {
@@ -39,7 +43,15 @@ final class ShareDtos {
             @Size(max = 128) @Pattern(regexp = BASE64) String fileKey) {
     }
 
-    record UploadTarget(URI url, Map<String, String> headers, Instant expiresAt) {
+    /**
+     * Where the browser uploads the encrypted file. Small files: one PUT to {@code url}. Large files:
+     * {@code url} is null and the file is cut into {@code partSize}-byte parts (the last one shorter),
+     * each PUT to its own URL in {@code parts}.
+     */
+    record UploadTarget(URI url, Map<String, String> headers, Instant expiresAt, Long partSize, List<UploadPart> parts) {
+    }
+
+    record UploadPart(int number, URI url, Map<String, String> headers) {
     }
 
     /**

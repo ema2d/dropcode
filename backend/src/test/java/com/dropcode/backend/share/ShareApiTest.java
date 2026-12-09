@@ -150,9 +150,9 @@ class ShareApiTest {
 
     @Test
     void invalidRequests_returnProblemDetail() throws Exception {
-        // too big (30 MB + 1)
+        // too big (100 MB + 1)
         mvc.perform(post("/api/v1/shares").contentType(MediaType.APPLICATION_JSON).content("""
-                {"size":31457281,"protected":false,"encMeta":"bWV0YQ==","fileKey":"a2V5"}"""))
+                {"size":104857601,"protected":false,"encMeta":"bWV0YQ==","fileKey":"a2V5"}"""))
                 .andExpect(status().isBadRequest())
                 .andExpect(content().contentTypeCompatibleWith(PROBLEM));
         // not an allowed download count

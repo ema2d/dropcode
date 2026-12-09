@@ -1,4 +1,7 @@
-export const MAX_FILE_BYTES = 30 * 1024 * 1024
+/** Largest encrypted file the server accepts (100 MB). */
+export const MAX_FILE_BYTES = 100 * 1024 * 1024
+/** Above this (50 MB, encrypted) a file may be kept for at most 1 hour. */
+export const LARGE_FILE_BYTES = 50 * 1024 * 1024
 
 export function formatBytes(bytes: number, locale: string): string {
   const units = ['B', 'KB', 'MB', 'GB']
@@ -20,8 +23,8 @@ export function formatDateTime(iso: string, locale: string): string {
  * could make some browsers (iOS Safari) open the file as a page inside this site instead of saving it.
  * The operating system still knows the kind of file from its name.
  */
-export function saveBlob(data: ArrayBuffer, name: string) {
-  const url = URL.createObjectURL(new Blob([data], { type: 'application/octet-stream' }))
+export function saveBlob(data: Blob, name: string) {
+  const url = URL.createObjectURL(data.type === 'application/octet-stream' ? data : new Blob([data], { type: 'application/octet-stream' }))
   const a = document.createElement('a')
   a.href = url
   a.download = name

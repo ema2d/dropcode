@@ -42,6 +42,7 @@ import com.jayway.jsonpath.JsonPath;
 /** Rate limits, captcha, password limit, CORS and security headers — through the real HTTP stack. */
 @SpringBootTest(properties = {
         "dropcode.abuse.creates-per-hour=2",
+        "dropcode.abuse.large-creates-per-hour=1",
         "dropcode.abuse.lookups-per-minute=6",
         "dropcode.abuse.wrong-passwords-per15-minutes=2",
         "dropcode.abuse.share-failures-before-captcha=3"
@@ -78,8 +79,24 @@ class AbuseProtectionTest {
         when(storage.presignUpload(anyString(), anyLong(), any()))
                 .thenReturn(new PresignedUpload(URI.create("https://r2.example/put"), Map.of()));
         when(storage.presignDownload(anyString(), any())).thenReturn(URI.create("https://r2.example/get"));
+        when(storage.startMultipartUpload(anyString())).thenReturn("upload-1");
+        when(storage.presignUploadPart(anyString(), anyString(), org.mockito.ArgumentMatchers.anyInt(), anyLong(), any()))
+                .thenReturn(new PresignedUpload(URI.create("https://r2.example/part"), Map.of()));
         when(storage.objectSize(anyString())).thenReturn(Optional.of(1234L));
         when(turnstile.verify(eq("good"), anyString())).thenReturn(true);
+    }
+
+    @Test
+    void largeFilesHaveTheirOwnSmallerLimit() throws Exception {
+        String large = """
+                {"size":60000000,"expiry":"1h","protected":false,"encMeta":"bWV0YQ==","fileKey":"a2V5"}""";
+        create(large, "10.0.9.1");
+
+        // a second large file in the same hour is refused (limit 1 in this test)
+        mvc.perform(jsonPost("/api/v1/shares", large).with(ip("10.0.9.1")))
+                .andExpect(status().isTooManyRequests());
+        // ...but a small file is still fine (the general limit is 2 and one is used)
+        create(UNPROTECTED, "10.0.9.1");
     }
 
     @Test
