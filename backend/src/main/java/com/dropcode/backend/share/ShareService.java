@@ -52,8 +52,22 @@ class ShareService {
     static final Duration PENDING_TTL = Duration.ofMinutes(15);
     static final Duration UPLOAD_URL_TTL = Duration.ofMinutes(10);
     static final Duration DOWNLOAD_URL_TTL = Duration.ofSeconds(60);
-    /** After the last download the R2 object lives this long, so the GET just handed out can finish. */
-    static final Duration OBJECT_DELETE_GRACE = Duration.ofMinutes(2);
+    /**
+     * After the last download the code stops working at once, but the R2 object stays long enough for the
+     * download just handed out to finish, even a big file on a slow phone: one minute per 2 MB (a ~270 kbit/s
+     * connection), at least 2 minutes, at most 1 hour. Keeping it longer costs no privacy: the share record,
+     * and with it the key of a file without a password, is already gone, so only unreadable ciphertext remains.
+     */
+    static final Duration MIN_DELETE_GRACE = Duration.ofMinutes(2);
+    static final Duration MAX_DELETE_GRACE = Duration.ofHours(1);
+    static final long GRACE_BYTES_PER_MINUTE = 2L * 1024 * 1024;
+
+    static Duration deleteGrace(long size) {
+        long minutes = (Math.max(size, 0) + GRACE_BYTES_PER_MINUTE - 1) / GRACE_BYTES_PER_MINUTE;
+        Duration grace = Duration.ofMinutes(minutes);
+        if (grace.compareTo(MIN_DELETE_GRACE) < 0) return MIN_DELETE_GRACE;
+        return grace.compareTo(MAX_DELETE_GRACE) > 0 ? MAX_DELETE_GRACE : grace;
+    }
     static final int MAX_CODE_ATTEMPTS = 5;
 
     /** Files above 50 MB may live at most this long: big files are for moving, not for storing. */
@@ -213,7 +227,7 @@ class ShareService {
             }
         }
 
-        OptionalInt left = repository.consumeDownload(share.code(), now().plus(OBJECT_DELETE_GRACE));
+        OptionalInt left = repository.consumeDownload(share.code(), now().plus(deleteGrace(share.size())));
         if (left.isEmpty()) {
             // Someone else took the last download between find() and here
             throw ShareErrors.notFound();

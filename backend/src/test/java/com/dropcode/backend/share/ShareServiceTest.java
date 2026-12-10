@@ -283,7 +283,7 @@ class ShareServiceTest {
     @Test
     void download_unprotected_returnsUrlAndKey() {
         when(repository.find("AAAAA")).thenReturn(Optional.of(share(ShareStatus.READY, false)));
-        when(repository.consumeDownload("AAAAA", NOW.plus(ShareService.OBJECT_DELETE_GRACE)))
+        when(repository.consumeDownload("AAAAA", NOW.plus(ShareService.deleteGrace(share(ShareStatus.READY, false).size()))))
                 .thenReturn(OptionalInt.of(0));
 
         var response = service.download("AAAAA", null, NOT_HUMAN);
@@ -431,5 +431,17 @@ class ShareServiceTest {
         assertThatThrownBy(call::run)
                 .isInstanceOfSatisfying(ErrorResponseException.class,
                         e -> assertThat(e.getStatusCode()).isEqualTo(status));
+    }
+
+    @Test
+    void lastDownloadGrace_growsWithTheFile_soSlowDownloadsFinish() {
+        assertThat(ShareService.deleteGrace(0)).isEqualTo(Duration.ofMinutes(2));
+        assertThat(ShareService.deleteGrace(1024)).isEqualTo(Duration.ofMinutes(2));
+        assertThat(ShareService.deleteGrace(4L * 1024 * 1024)).isEqualTo(Duration.ofMinutes(2));
+        assertThat(ShareService.deleteGrace(4L * 1024 * 1024 + 1)).isEqualTo(Duration.ofMinutes(3));
+        assertThat(ShareService.deleteGrace(50L * 1024 * 1024)).isEqualTo(Duration.ofMinutes(25));
+        // the largest file (100 MB) gets 50 minutes; nothing ever waits more than an hour
+        assertThat(ShareService.deleteGrace(ShareDtos.MAX_FILE_SIZE)).isEqualTo(Duration.ofMinutes(50));
+        assertThat(ShareService.deleteGrace(Long.MAX_VALUE / 2)).isEqualTo(Duration.ofHours(1));
     }
 }
