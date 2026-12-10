@@ -9,3 +9,9 @@ storage:
 dropcode:
   scheduling:
     enabled: false
+  # Tests never message the real Telegram bot, even though spring.config.import loads backend/.env
+  # (which holds the real token on the owner's Mac): no token, and an address where nothing listens.
+  telegram:
+    bot-token: ""
+    chat-id: ""
+    api-url: http://127.0.0.1:9
