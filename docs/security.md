@@ -18,13 +18,13 @@ How Dropcode protects files and the service, and how it was tested. Last full re
 | Upload spam | 10 uploads per IP per hour, of which at most 3 over 50 MB; 100 MB per file; files over 50 MB live at most 1 hour; the size of the file (or of every part) is signed into its upload URL |
 | Unfinished large uploads | The upload id is kept in Redis (`mpu:*`); the cleanup job aborts the upload when its window ends, and an R2 lifecycle rule aborts anything unfinished after 1 day |
 | Huge requests (memory exhaustion) | Request bodies over 32 KB are refused before they are read (`RequestSizeLimitFilter`), chunked bodies are cut off at the same size |
-| Faked client IP | `CF-Connecting-IP` is used only with `TRUST_CLOUDFLARE_HEADER=true`, must be a valid IP; the Railway public domain is removed so the API is reachable only through Cloudflare. `X-Forwarded-For` is ignored |
+| Faked client IP | `CF-Connecting-IP` is used only with `TRUST_CLOUDFLARE_HEADER=true` and must be a valid IP. `OriginSecretFilter` refuses every request without the secret `X-Origin-Verify` header that only Cloudflare adds (Transform Rule), so nobody can reach Railway's edge directly and fake it (found after the first deploy: Railway answers for the custom domain when contacted directly). `X-Forwarded-For` is ignored |
 | XSS / data exfiltration | React escaping, no `innerHTML`; strict CSP generated at build time: scripts only from self and Turnstile, connections only to the API, R2 and Turnstile, `object-src 'none'`, `frame-ancestors 'none'` |
 | A malicious file opening as a page | Downloads are always `application/octet-stream`: the browser saves them (`saveBlob`) and R2 serves them with `response-content-type=application/octet-stream` and `attachment` |
 | Cross-site requests | CORS allows only the frontend origin; no cookies, so no CSRF |
 | Owner and admin tokens | Random 256-bit tokens; only SHA-256 hashes stored; constant-time comparison; wrong token = the same 404 as "not found". Admin: only wrong tokens are rate limited (10 per 15 min per IP) |
 | Information leaks | ProblemDetail errors with a stable code and request id, no stack traces; actuator exposes only `health` without details; `/v3/api-docs` off in production; access log masks share codes and records no IPs |
-| Unsafe production settings | `ProductionConfigCheck` refuses to start with the Turnstile test secret, localhost/`*` CORS, `TRUST_CLOUDFLARE_HEADER=false` or a short admin token |
+| Unsafe production settings | `ProductionConfigCheck` refuses to start with the Turnstile test secret, localhost/`*` CORS, `TRUST_CLOUDFLARE_HEADER=false`, a missing/short `ORIGIN_SECRET` or a short admin token |
 | Clickjacking, sniffing, downgrade | `frame-ancestors 'none'` / `X-Frame-Options: DENY`, `nosniff`, HSTS, `Referrer-Policy: no-referrer`, `Cross-Origin-Opener-Policy: same-origin` |
 | Secrets in the repo | `.env` ignored by git; `git status` checked before every commit; tracked files scanned for R2 keys, bot tokens and chat ids |
 | Vulnerable dependencies | Dependabot (monthly + security updates); `npm audit` for shipped code: 0 |

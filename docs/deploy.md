@@ -47,17 +47,24 @@ Add a widget for `example.com` (mode *Managed*). You get a **site key** (fronten
    | `CORS_ALLOWED_ORIGINS` | `https://example.com` |
    | `TURNSTILE_SECRET_KEY` | secret from step 2 |
    | `TRUST_CLOUDFLARE_HEADER` | `true` (required: `api.example.com` must be proxied by Cloudflare, orange cloud) |
+   | `ORIGIN_SECRET` | output of `openssl rand -hex 32`; the same value goes into the Cloudflare Transform Rule below |
    | `ADMIN_TOKEN` | output of `openssl rand -hex 32` (turns on the admin endpoints for reports; leave unset to keep them off) |
    | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | Telegram alert for every new report (see below; both unset = no alerts) |
 
    `JAVA_TOOL_OPTIONS=-XX:MaxRAMPercentage=75` is already set in the Dockerfile.
 4. Settings → Networking → **Custom domain** `api.example.com`, then add the CNAME Railway shows in Cloudflare DNS.
-5. Settings → Networking: **remove the public `*.up.railway.app` domain**, so the API can only be reached through Cloudflare.
+5. Settings → Networking: do not generate a public `*.up.railway.app` domain.
+6. **Origin secret** (Cloudflare dashboard → your domain → Rules → Transform Rules → *Modify Request Header* → Create rule):
+   - When: *Hostname* equals `api.example.com`
+   - Then: *Set static*, header `X-Origin-Verify`, value = `ORIGIN_SECRET`
 
-The `prod` profile refuses to start with unsafe settings (Turnstile test secret, `localhost` or `*` in CORS, `TRUST_CLOUDFLARE_HEADER` off, an `ADMIN_TOKEN` shorter than 32 characters). The deploy log lists each problem. Railway's healthcheck then fails, so the previous version keeps running.
+   Railway's edge also answers for `api.example.com` when someone connects to it directly, skipping Cloudflare, and such a request could carry a fake `CF-Connecting-IP`. With the rule, only Cloudflare knows the secret; the API refuses every request without it (403), except `/actuator/health` for Railway's healthcheck. Check: `curl --connect-to api.example.com:443:<railway CNAME target>:443 https://api.example.com/api/v1/shares/ABC23` must return 403.
+   Order when turning it on: Cloudflare rule first, then the Railway variable, then deploy the code.
+
+The `prod` profile refuses to start with unsafe settings (Turnstile test secret, `localhost` or `*` in CORS, `TRUST_CLOUDFLARE_HEADER` off, `ORIGIN_SECRET` missing or shorter than 32 characters, an `ADMIN_TOKEN` shorter than 32 characters). The deploy log lists each problem. Railway's healthcheck then fails, so the previous version keeps running.
 It also turns off `/v3/api-docs`; `/actuator/health` never shows details.
 
-> With `TRUST_CLOUDFLARE_HEADER=true`, make sure requests can only reach the API through Cloudflare. Otherwise a client could send a fake `CF-Connecting-IP` to dodge rate limits.
+> With `TRUST_CLOUDFLARE_HEADER=true`, requests must only reach the API through Cloudflare, otherwise a client could send a fake `CF-Connecting-IP` to dodge rate limits. `ORIGIN_SECRET` + the Transform Rule enforce that.
 
 ### Logs
 

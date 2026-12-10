@@ -50,6 +50,8 @@ dropcode:
   abuse:
     trust-cloudflare-header: ${TRUST_CLOUDFLARE_HEADER:false}
     turnstile-secret-key: ${TURNSTILE_SECRET_KEY:1x0000000000000000000000000000000AA}
+    # Secret Cloudflare adds as X-Origin-Verify (Transform Rule). Empty = check off (local).
+    origin-secret: ${ORIGIN_SECRET:}
 
 springdoc:
   api-docs:
