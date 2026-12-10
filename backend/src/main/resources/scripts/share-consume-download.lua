@@ -12,8 +12,8 @@ if remaining == nil or remaining <= 0 then
 end
 remaining = redis.call('HINCRBY', KEYS[1], 'remaining', -1)
 if remaining == 0 then
-  -- Last download: the code stops working now; the R2 object stays a short grace
-  -- period so the presigned GET just handed out can still finish, then cleanup deletes it.
+  -- Last download: the code stops working now; the R2 object stays a grace period (grows with the file size, 2 to 60 min)
+  -- so the download just handed out can finish even on a slow connection, then cleanup deletes it.
   local objectKey = redis.call('HGET', KEYS[1], 'objectKey')
   redis.call('DEL', KEYS[1])
   redis.call('ZADD', KEYS[2], ARGV[1], objectKey)
