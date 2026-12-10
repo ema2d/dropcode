@@ -60,7 +60,7 @@ describe('DownloadPage', () => {
     await user.click(await screen.findByRole('button', { name: 'Download' }))
 
     expect(await screen.findByText('Downloaded')).toBeInTheDocument()
-    expect(screen.getByText('note.txt')).toBeInTheDocument()
+    expect(screen.getByTitle('note.txt')).toBeInTheDocument()
     expect(await readText(saved!)).toBe('hello dropcode')
   })
 

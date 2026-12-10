@@ -107,7 +107,8 @@ class ShareServiceTest {
 
     @Test
     void create_rejectsInvalidOptions() {
-        assertStatus(() -> service.create(unprotected(10, 2, null)), HttpStatus.BAD_REQUEST);
+        assertStatus(() -> service.create(unprotected(10, 0, null)), HttpStatus.BAD_REQUEST);
+        assertStatus(() -> service.create(unprotected(10, 31, null)), HttpStatus.BAD_REQUEST);
         assertStatus(() -> service.create(unprotected(10, null, "2h")), HttpStatus.BAD_REQUEST);
     }
 

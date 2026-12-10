@@ -155,12 +155,12 @@ class ShareApiTest {
                 {"size":104857601,"protected":false,"encMeta":"bWV0YQ==","fileKey":"a2V5"}"""))
                 .andExpect(status().isBadRequest())
                 .andExpect(content().contentTypeCompatibleWith(PROBLEM));
-        // not an allowed download count
+        // below the range
         mvc.perform(post("/api/v1/shares").contentType(MediaType.APPLICATION_JSON).content("""
-                {"size":10,"downloads":7,"protected":false,"encMeta":"bWV0YQ==","fileKey":"a2V5"}"""))
+                {"size":10,"downloads":0,"protected":false,"encMeta":"bWV0YQ==","fileKey":"a2V5"}"""))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.detail").value("downloads must be one of 1, 3, 5, 10, 30"));
-        // above the highest option
+                .andExpect(jsonPath("$.detail").value("downloads must be between 1 and 30"));
+        // above the range
         mvc.perform(post("/api/v1/shares").contentType(MediaType.APPLICATION_JSON).content("""
                 {"size":10,"downloads":31,"protected":false,"encMeta":"bWV0YQ==","fileKey":"a2V5"}"""))
                 .andExpect(status().isBadRequest());
