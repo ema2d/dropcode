@@ -1,15 +1,17 @@
 /**
  * Cloudflare Pages response headers (dist/_headers), written at build time so the browser may only
- * talk to our own API, R2 (uploads and downloads) and Turnstile. If someone ever managed to run a
+ * talk to our own API, R2 (uploads and downloads), Turnstile and the cookieless visit counter
+ * (Cloudflare Web Analytics, injected by Pages). If someone ever managed to run a
  * script in the page, it could not send anything anywhere else.
  */
 export function securityHeaders(apiUrl: string): string {
   const api = new URL(apiUrl).origin
   const csp = [
     "default-src 'self'",
-    "script-src 'self' https://challenges.cloudflare.com",
+    // Turnstile, and the cookieless visit counter Cloudflare Pages adds to every page
+    "script-src 'self' https://challenges.cloudflare.com https://static.cloudflareinsights.com",
     "frame-src https://challenges.cloudflare.com",
-    `connect-src 'self' ${api} https://*.r2.cloudflarestorage.com https://challenges.cloudflare.com`,
+    `connect-src 'self' ${api} https://*.r2.cloudflarestorage.com https://challenges.cloudflare.com https://cloudflareinsights.com`,
     "img-src 'self' data: blob:",
     // Vite inlines small font files as data: URLs
     "font-src 'self' data:",
