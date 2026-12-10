@@ -55,11 +55,11 @@ class ShareService {
     /**
      * After the last download the code stops working at once, but the R2 object stays long enough for the
      * download just handed out to finish, even a big file on a slow phone: one minute per 2 MB (a ~270 kbit/s
-     * connection), at least 2 minutes, at most 1 hour. Keeping it longer costs no privacy: the share record,
+     * connection), at least 2 minutes, at most 4 hours (a 500 MB file). Keeping it longer costs no privacy: the share record,
      * and with it the key of a file without a password, is already gone, so only unreadable ciphertext remains.
      */
     static final Duration MIN_DELETE_GRACE = Duration.ofMinutes(2);
-    static final Duration MAX_DELETE_GRACE = Duration.ofHours(1);
+    static final Duration MAX_DELETE_GRACE = Duration.ofHours(4);
     static final long GRACE_BYTES_PER_MINUTE = 2L * 1024 * 1024;
 
     static Duration deleteGrace(long size) {
@@ -76,9 +76,12 @@ class ShareService {
     static final long MULTIPART_THRESHOLD = 16L * 1024 * 1024;
     /** Every part but the last has exactly this size (R2 needs equal parts of at least 5 MB). */
     static final long PART_SIZE = 8L * 1024 * 1024;
-    /** A 100 MB upload on a slow connection needs more than the 10 minutes a small file gets. */
-    static final Duration MULTIPART_URL_TTL = Duration.ofMinutes(45);
-    static final Duration MULTIPART_PENDING_TTL = Duration.ofMinutes(60);
+    /**
+     * A 500 MB upload on a slow connection (~5 Mbit/s) takes about 15 minutes, on a very slow one over an
+     * hour: part URLs stay valid 2 hours, and the code stays reserved a little longer than that.
+     */
+    static final Duration MULTIPART_URL_TTL = Duration.ofHours(2);
+    static final Duration MULTIPART_PENDING_TTL = Duration.ofMinutes(150);
     /** How long the cleanup job remembers an unfinished multipart upload so it can abort it. */
     static final Duration MULTIPART_RECORD_TTL = Duration.ofDays(2);
 

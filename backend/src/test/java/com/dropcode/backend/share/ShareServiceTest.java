@@ -440,8 +440,9 @@ class ShareServiceTest {
         assertThat(ShareService.deleteGrace(4L * 1024 * 1024)).isEqualTo(Duration.ofMinutes(2));
         assertThat(ShareService.deleteGrace(4L * 1024 * 1024 + 1)).isEqualTo(Duration.ofMinutes(3));
         assertThat(ShareService.deleteGrace(50L * 1024 * 1024)).isEqualTo(Duration.ofMinutes(25));
-        // the largest file (100 MB) gets 50 minutes; nothing ever waits more than an hour
-        assertThat(ShareService.deleteGrace(ShareDtos.MAX_FILE_SIZE)).isEqualTo(Duration.ofMinutes(50));
-        assertThat(ShareService.deleteGrace(Long.MAX_VALUE / 2)).isEqualTo(Duration.ofHours(1));
+        assertThat(ShareService.deleteGrace(100L * 1024 * 1024)).isEqualTo(Duration.ofMinutes(50));
+        // the largest file (500 MB) would need 250 minutes: capped at 4 hours, nothing ever waits longer
+        assertThat(ShareService.deleteGrace(ShareDtos.MAX_FILE_SIZE)).isEqualTo(Duration.ofHours(4));
+        assertThat(ShareService.deleteGrace(Long.MAX_VALUE / 2)).isEqualTo(Duration.ofHours(4));
     }
 }

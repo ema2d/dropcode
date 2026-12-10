@@ -1,5 +1,10 @@
-/** Largest encrypted file the server accepts (100 MB). */
-export const MAX_FILE_BYTES = 100 * 1024 * 1024
+/** Largest encrypted file the server accepts (500 MB). */
+export const MAX_FILE_BYTES = 500 * 1024 * 1024
+/**
+ * Above this, iPhones and iPads may run out of memory while the file is put together before saving
+ * (Safari keeps it in memory and cannot stream to disk): the receive page warns first.
+ */
+export const IOS_LARGE_DOWNLOAD_BYTES = 200 * 1024 * 1024
 /** Above this (50 MB, encrypted) a file may be kept for at most 1 hour. */
 export const LARGE_FILE_BYTES = 50 * 1024 * 1024
 

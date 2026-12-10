@@ -5,7 +5,8 @@ import { ApiError, api, type ShareInfo } from '../lib/api'
 import { fromBase64 } from '../lib/base64'
 import { decryptMeta, deriveFromPassword, importFileKey, type FileMeta } from '../lib/crypto'
 import { downloadDecrypted } from '../lib/transfer'
-import { formatBytes, formatExpiry, saveBlob } from '../lib/format'
+import { IOS_LARGE_DOWNLOAD_BYTES, formatBytes, formatExpiry, saveBlob } from '../lib/format'
+import { isIosDevice } from '../lib/install'
 import { CodeInput } from './CodeInput'
 import { ClockIcon, EyeIcon, EyeOffIcon, FileIcon, FlagIcon, LockIcon } from './icons'
 import { DoneArt } from './illustrations'
@@ -171,6 +172,11 @@ export function DownloadPage({ initialCode }: { initialCode?: string }) {
                   {showPassword ? <EyeOffIcon size={18} /> : <EyeIcon size={18} />}
                 </button>
               </div>
+            )}
+            {isIosDevice() && (phase.info.size ?? 0) > IOS_LARGE_DOWNLOAD_BYTES && (
+              <p role="note" className="rounded-2xl border border-line bg-paper p-3 text-sm leading-relaxed text-muted">
+                {t('iosLargeWarning')}
+              </p>
             )}
             <PrimaryButton
               onClick={download}
