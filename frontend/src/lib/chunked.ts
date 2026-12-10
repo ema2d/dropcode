@@ -1,5 +1,5 @@
 /**
- * File encryption in chunks, so a file never has to sit in memory whole (up to 100 MB on a phone).
+ * File encryption in chunks, so a file never has to sit in memory whole (up to 500 MB on a phone).
  *
  * Layout (format 2):
  *   header: 1 byte version (2) || 8 random bytes (nonce prefix)

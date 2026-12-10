@@ -27,6 +27,11 @@ export function manualInstallMode(ua: string, maxTouchPoints: number): InstallMo
   return macSafari ? 'mac-safari' : null
 }
 
+/** iPhone or iPad (iPadOS reports itself as a Mac with touch). */
+export function isIosDevice(ua: string = navigator.userAgent, maxTouchPoints: number = navigator.maxTouchPoints ?? 0): boolean {
+  return manualInstallMode(ua, maxTouchPoints) === 'ios'
+}
+
 const DISMISSED_KEY = 'dropcode.install.dismissed'
 const COUNTED_KEY = 'dropcode.install.counted'
 

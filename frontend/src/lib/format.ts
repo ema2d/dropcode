@@ -1,7 +1,22 @@
-/** Largest encrypted file the server accepts (100 MB). */
-export const MAX_FILE_BYTES = 100 * 1024 * 1024
-/** Above this (50 MB, encrypted) a file may be kept for at most 1 hour. */
+/** Largest encrypted file the server accepts (500 MB). */
+export const MAX_FILE_BYTES = 500 * 1024 * 1024
+/**
+ * Above this, iPhones and iPads may run out of memory while the file is put together before saving
+ * (Safari keeps it in memory and cannot stream to disk): the receive page warns first.
+ */
+export const IOS_LARGE_DOWNLOAD_BYTES = 200 * 1024 * 1024
+/** Above this (50 MB, encrypted) a file may be kept for at most 24 hours (and only 3 per hour per IP). */
 export const LARGE_FILE_BYTES = 50 * 1024 * 1024
+/** Above this (150 MB, encrypted) a file may be kept for at most 3 hours. */
+export const VERY_LARGE_FILE_BYTES = 150 * 1024 * 1024
+
+const HOUR = 60 * 60 * 1000
+/** The longest an encrypted file of this size may be kept, in ms (the server checks the same tiers). */
+export function maxLifetimeMs(encryptedBytes: number): number {
+  if (encryptedBytes > VERY_LARGE_FILE_BYTES) return 3 * HOUR
+  if (encryptedBytes > LARGE_FILE_BYTES) return 24 * HOUR
+  return 7 * 24 * HOUR
+}
 
 export function formatBytes(bytes: number, locale: string): string {
   const units = ['B', 'KB', 'MB', 'GB']

@@ -4,7 +4,7 @@ import { ChunkDecryptor, encryptFile, encryptFileToBytes, encryptedSize } from '
 /**
  * Moving encrypted bytes between the browser and R2. The API is never in this path: it only hands
  * out the signed URLs. Large files are encrypted and uploaded one part at a time, and downloads are
- * decrypted while they arrive, so a 100 MB file never has to sit in memory more than once.
+ * decrypted while they arrive, so a large file never has to sit in memory more than once.
  */
 
 /** PUT with progress (fetch cannot report upload progress, XMLHttpRequest can). */

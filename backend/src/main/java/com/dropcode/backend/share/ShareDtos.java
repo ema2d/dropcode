@@ -16,10 +16,12 @@ import jakarta.validation.constraints.Size;
 /** Request and response bodies for {@code /api/v1/shares}. */
 final class ShareDtos {
 
-    /** Largest encrypted file: 100 MB. */
-    static final long MAX_FILE_SIZE = 100L * 1024 * 1024;
-    /** Above this (50 MB) a file may be kept for at most 1 hour, and only a few may be uploaded per hour. */
+    /** Largest encrypted file: 500 MB (was 100 MB until 2026-12). */
+    static final long MAX_FILE_SIZE = 500L * 1024 * 1024;
+    /** Above this (50 MB) only a few files may be uploaded per hour per IP, and they live at most 24 hours. */
     static final long LARGE_FILE_SIZE = 50L * 1024 * 1024;
+    /** Above this (150 MB) a file lives at most 3 hours: very big files are for moving, not for storing. */
+    static final long VERY_LARGE_FILE_SIZE = 150L * 1024 * 1024;
     private static final String BASE64 = "^[A-Za-z0-9+/=_-]*$";
 
     private ShareDtos() {
