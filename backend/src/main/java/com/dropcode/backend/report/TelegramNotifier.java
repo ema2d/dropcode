@@ -33,18 +33,28 @@ class TelegramNotifier {
     private final String botToken;
     private final String chatId;
     private final String apiUrl;
+    private final boolean production;
     private final RestClient rest;
+
+    /** Marks alerts that come from a server on the owner's Mac, so they are never mistaken for real reports. */
+    static final String LOCAL_PREFIX = "🧪 تجربة من جهازك، مو من الموقع\n\n";
 
     TelegramNotifier(@Value("${dropcode.telegram.bot-token:}") String botToken,
             @Value("${dropcode.telegram.chat-id:}") String chatId,
-            @Value("${dropcode.telegram.api-url:https://api.telegram.org}") String apiUrl) {
+            @Value("${dropcode.telegram.api-url:https://api.telegram.org}") String apiUrl,
+            @Value("${spring.profiles.active:}") String profiles) {
         this.botToken = botToken;
         this.chatId = chatId;
         this.apiUrl = apiUrl;
+        this.production = java.util.Arrays.asList(profiles.split("\\s*,\\s*")).contains("prod");
         var factory = new SimpleClientHttpRequestFactory();
         factory.setConnectTimeout(Duration.ofSeconds(3));
         factory.setReadTimeout(Duration.ofSeconds(5));
         this.rest = RestClient.builder().requestFactory(factory).build();
+    }
+
+    String apiUrl() {
+        return apiUrl;
     }
 
     boolean enabled() {
@@ -56,7 +66,7 @@ class TelegramNotifier {
         if (!enabled()) {
             return;
         }
-        String text = message(code, reason, details, contact);
+        String text = (production ? "" : LOCAL_PREFIX) + message(code, reason, details, contact);
         Thread.ofVirtual().name("telegram-alert").start(() -> send(text));
     }
 

@@ -43,7 +43,11 @@ class TelegramNotifierTest {
     }
 
     private TelegramNotifier notifier(String token, String chat) {
-        return new TelegramNotifier(token, chat, "http://127.0.0.1:" + server.getAddress().getPort());
+        return notifier(token, chat, "prod");
+    }
+
+    private TelegramNotifier notifier(String token, String chat, String profiles) {
+        return new TelegramNotifier(token, chat, "http://127.0.0.1:" + server.getAddress().getPort(), profiles);
     }
 
     @Test
@@ -58,6 +62,15 @@ class TelegramNotifierTest {
         assertThat(request[0]).isEqualTo("/bot123:abc/sendMessage");
         assertThat(request[1]).contains("\"chat_id\":\"42\"", "ABC23", "فيروس أو برنامج ضار", "fake invoice", "x.com/someone")
                 .doesNotContain("parse_mode");
+    }
+
+    @Test
+    void alertsFromALocalServer_areMarkedAsATest() throws Exception {
+        notifier("123:abc", "42", "").newReport("ABC23", ReportReason.OTHER, null, null);
+        assertThat(received.poll(5, TimeUnit.SECONDS)[1]).contains("🧪");
+
+        notifier("123:abc", "42", "prod").newReport("ABC23", ReportReason.OTHER, null, null);
+        assertThat(received.poll(5, TimeUnit.SECONDS)[1]).doesNotContain("🧪");
     }
 
     @Test
