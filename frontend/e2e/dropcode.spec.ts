@@ -1,4 +1,4 @@
-import { readFile, writeFile } from 'node:fs/promises'
+import { readFile, truncate, writeFile } from 'node:fs/promises'
 import { expect, test, type Page } from '@playwright/test'
 import { FakeBackend } from './fake-backend'
 
@@ -105,25 +105,29 @@ async function bigFile(name: string, size: number): Promise<string> {
   return path
 }
 
-test('rejects files over 100 MB before uploading anything', async ({ page }) => {
+test('rejects files over 500 MB before uploading anything', async ({ page }) => {
   await page.goto('/')
-  await page.getByTestId('file-input').setInputFiles(await bigFile('too-big.bin', 100 * 1024 * 1024))
-  await expect(page.getByRole('alert')).toHaveText('The file is larger than 100 MB.')
+  // a sparse file: 500 MB on paper, almost nothing on disk or in memory (the size check never reads it)
+  const path = test.info().outputPath('too-big.bin')
+  await writeFile(path, '')
+  await truncate(path, 500 * 1024 * 1024)
+  await page.getByTestId('file-input').setInputFiles(path)
+  await expect(page.getByRole('alert')).toHaveText('The file is larger than 500 MB.')
   // the file was refused, so there is nothing to send: no options, no Get code button
   await expect(page.getByRole('button', { name: 'Share file', exact: true })).toHaveCount(0)
   expect(backend.shares.size).toBe(0)
 })
 
-test('a 60 MB file: kept 1 hour at most, uploaded in parts, downloaded intact', async ({ page }) => {
+test('a 60 MB file: kept 24 hours at most, uploaded in parts, downloaded intact', async ({ page }) => {
   test.setTimeout(120_000)
   const path = await bigFile('video.bin', 60 * 1024 * 1024)
   await page.goto('/')
   await page.getByTestId('file-input').setInputFiles(path)
 
-  // over 50 MB: only 15 minutes or 1 hour can be picked
-  await expect(page.getByText('Files over 50 MB are kept for 1 hour at most.')).toBeVisible()
+  // over 50 MB: a day at most, so no 7 days
+  await expect(page.getByText('Files over 50 MB are kept for 24 hours at most.')).toBeVisible()
   const expiry = page.getByLabel('Expires after')
-  await expect(expiry.locator('option')).toHaveText(['15 minutes', '1 hour'])
+  await expect(expiry.locator('option')).toHaveText(['15 minutes', '1 hour', '3 hours', '24 hours'])
 
   await page.getByRole('button', { name: 'Share file', exact: true }).click()
   const code = (await page.getByTestId('share-code').textContent({ timeout: 60_000 }))!.trim()

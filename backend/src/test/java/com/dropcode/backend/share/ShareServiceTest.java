@@ -184,18 +184,22 @@ class ShareServiceTest {
     private static final long MB = 1024L * 1024;
 
     @Test
-    void create_filesOver50Mb_mayLiveAtMostOneHour() {
+    void create_lifetimeTiersBySize() {
         when(repository.createIfAbsent(any(), any(), any())).thenReturn(true);
         when(storage.startMultipartUpload(any())).thenReturn("upload-1");
         when(storage.presignUploadPart(any(), any(), org.mockito.ArgumentMatchers.anyInt(), anyLong(), any()))
                 .thenReturn(new PresignedUpload(URI.create("https://r2/part"), Map.of()));
 
-        assertStatus(() -> service.create(unprotected(50 * MB + 1, null, "24h")), HttpStatus.BAD_REQUEST);
-        assertStatus(() -> service.create(unprotected(100 * MB, null, "7d")), HttpStatus.BAD_REQUEST);
-        // exactly 50 MB is not large yet; 1 hour and 15 minutes are fine for large files
+        // up to 50 MB: any option
         service.create(unprotected(50 * MB, null, "7d"));
-        service.create(unprotected(100 * MB, null, "1h"));
-        service.create(unprotected(80 * MB, null, "15m"));
+        // over 50 MB up to 150 MB: a day at most
+        assertStatus(() -> service.create(unprotected(50 * MB + 1, null, "7d")), HttpStatus.BAD_REQUEST);
+        service.create(unprotected(100 * MB, null, "24h"));
+        service.create(unprotected(150 * MB, null, "24h"));
+        // over 150 MB: 3 hours at most
+        assertStatus(() -> service.create(unprotected(150 * MB + 1, null, "24h")), HttpStatus.BAD_REQUEST);
+        service.create(unprotected(400 * MB, null, "3h"));
+        service.create(unprotected(400 * MB, null, "15m"));
     }
 
     @Test
@@ -220,15 +224,15 @@ class ShareServiceTest {
         var upload = service.create(unprotected(size, null, null)).upload();
 
         ArgumentCaptor<Share> saved = ArgumentCaptor.forClass(Share.class);
-        verify(repository).createIfAbsent(saved.capture(), eq(ShareService.MULTIPART_PENDING_TTL), any());
+        verify(repository).createIfAbsent(saved.capture(), eq(Duration.ofMinutes(150)), any());
         String key = saved.getValue().objectKey();
         assertThat(upload.url()).isNull();
         assertThat(upload.partSize()).isEqualTo(8 * MB);
         assertThat(upload.parts()).extracting(ShareDtos.UploadPart::number).containsExactly(1, 2, 3);
         assertThat(upload.parts().get(2).url()).hasToString("https://r2/part/3");
-        verify(storage).presignUploadPart(key, "upload-1", 1, 8 * MB, ShareService.MULTIPART_URL_TTL);
-        verify(storage).presignUploadPart(key, "upload-1", 2, 8 * MB, ShareService.MULTIPART_URL_TTL);
-        verify(storage).presignUploadPart(key, "upload-1", 3, 4 * MB + 5, ShareService.MULTIPART_URL_TTL);
+        verify(storage).presignUploadPart(key, "upload-1", 1, 8 * MB, Duration.ofHours(2));
+        verify(storage).presignUploadPart(key, "upload-1", 2, 8 * MB, Duration.ofHours(2));
+        verify(storage).presignUploadPart(key, "upload-1", 3, 4 * MB + 5, Duration.ofHours(2));
         // remembered so the cleanup job can abort it if it is never finished
         verify(repository).rememberMultipart(key, "upload-1", ShareService.MULTIPART_RECORD_TTL);
         assertThat(ShareService.partCount(size)).isEqualTo(3);
@@ -444,5 +448,12 @@ class ShareServiceTest {
         // the largest file (500 MB) would need 250 minutes: capped at 4 hours, nothing ever waits longer
         assertThat(ShareService.deleteGrace(ShareDtos.MAX_FILE_SIZE)).isEqualTo(Duration.ofHours(4));
         assertThat(ShareService.deleteGrace(Long.MAX_VALUE / 2)).isEqualTo(Duration.ofHours(4));
+    }
+
+    @Test
+    void bigUploads_getMoreTime() {
+        assertThat(ShareService.uploadWindow(100L * MB)).isEqualTo(Duration.ofHours(2));
+        assertThat(ShareService.uploadWindow(100L * MB + 1)).isEqualTo(Duration.ofHours(4));
+        assertThat(ShareService.multipartPendingTtl(500L * MB)).isEqualTo(Duration.ofMinutes(270));
     }
 }

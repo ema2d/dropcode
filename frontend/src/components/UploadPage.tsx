@@ -5,7 +5,7 @@ import { api, type CompleteShareResponse } from '../lib/api'
 import { toBase64 } from '../lib/base64'
 import { encryptedSize } from '../lib/chunked'
 import { deriveFromPassword, encryptMeta, generateFileKey, randomSalt } from '../lib/crypto'
-import { LARGE_FILE_BYTES, MAX_FILE_BYTES, formatBytes } from '../lib/format'
+import { LARGE_FILE_BYTES, MAX_FILE_BYTES, VERY_LARGE_FILE_BYTES, formatBytes, maxLifetimeMs } from '../lib/format'
 import { uploadEncrypted } from '../lib/transfer'
 import { addMyFile } from '../lib/my-files'
 import { toWesternDigits } from '../lib/text'
@@ -19,11 +19,12 @@ import { useCaptcha } from './useCaptcha'
 /** Same range the server accepts. */
 export const MIN_DOWNLOADS = 1
 export const MAX_DOWNLOADS = 30
-const EXPIRY_OPTIONS: ReadonlyArray<{ value: string; label: Key; large: boolean }> = [
-  { value: '15m', label: 'expiry15m', large: true },
-  { value: '1h', label: 'expiry1h', large: true },
-  { value: '24h', label: 'expiry24h', large: false },
-  { value: '7d', label: 'expiry7d', large: false },
+const EXPIRY_OPTIONS: ReadonlyArray<{ value: string; label: Key; ms: number }> = [
+  { value: '15m', label: 'expiry15m', ms: 15 * 60 * 1000 },
+  { value: '1h', label: 'expiry1h', ms: 60 * 60 * 1000 },
+  { value: '3h', label: 'expiry3h', ms: 3 * 60 * 60 * 1000 },
+  { value: '24h', label: 'expiry24h', ms: 24 * 60 * 60 * 1000 },
+  { value: '7d', label: 'expiry7d', ms: 7 * 24 * 60 * 60 * 1000 },
 ]
 
 type Phase =
@@ -60,8 +61,10 @@ export function UploadPage({ sharedFile }: { sharedFile: File | null }) {
     if (selected.size === 0) return setError(t('emptyFile'))
     if (encryptedSize(selected.size) > MAX_FILE_BYTES) return setError(t('fileTooBig'))
     setFile(selected)
-    // Files over 50 MB may be kept for at most 1 hour (the server enforces it too)
-    if (encryptedSize(selected.size) > LARGE_FILE_BYTES && (expiry === '24h' || expiry === '7d')) setExpiry('1h')
+    // Bigger files may be kept for a shorter time (the server checks the same tiers): pick the longest allowed
+    const limit = maxLifetimeMs(encryptedSize(selected.size))
+    const current = EXPIRY_OPTIONS.find((o) => o.value === expiry)
+    if (current && current.ms > limit) setExpiry([...EXPIRY_OPTIONS].reverse().find((o) => o.ms <= limit)!.value)
   }
 
 
@@ -129,7 +132,9 @@ export function UploadPage({ sharedFile }: { sharedFile: File | null }) {
   if (phase.kind === 'done') return <ShareResult result={phase.result} onReset={reset} />
 
   const working = phase.kind === 'working'
-  const isLarge = file !== null && encryptedSize(file.size) > LARGE_FILE_BYTES
+  const encrypted = file === null ? 0 : encryptedSize(file.size)
+  const isLarge = encrypted > LARGE_FILE_BYTES
+  const lifetimeLimit = maxLifetimeMs(encrypted)
 
   return (
     <section className="animate-rise space-y-4">
@@ -178,7 +183,7 @@ export function UploadPage({ sharedFile }: { sharedFile: File | null }) {
               onChange={(e) => setExpiry(e.target.value)}
               className="cursor-pointer appearance-none bg-transparent pe-1 outline-none"
             >
-              {EXPIRY_OPTIONS.filter((o) => o.large || !isLarge).map((o) => (
+              {EXPIRY_OPTIONS.filter((o) => o.ms <= lifetimeLimit).map((o) => (
                 <option key={o.value} value={o.value}>{t(o.label)}</option>
               ))}
             </select>
@@ -196,7 +201,9 @@ export function UploadPage({ sharedFile }: { sharedFile: File | null }) {
           </button>
         </div>
 
-        {isLarge && <p className="text-center text-sm text-muted">{t('largeFileHint')}</p>}
+        {isLarge && (
+          <p className="text-center text-sm text-muted">{t(encrypted > VERY_LARGE_FILE_BYTES ? 'veryLargeFileHint' : 'largeFileHint')}</p>
+        )}
 
         {usePassword && (
           <div className="animate-rise relative">

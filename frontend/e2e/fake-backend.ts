@@ -84,8 +84,9 @@ export class FakeBackend {
 
     if (request.method() === 'POST' && path === '/api/v1/shares') {
       const body = request.postDataJSON()
-      if (body.size > LARGE_FILE_SIZE && (body.expiry === '24h' || body.expiry === '7d')) {
-        return json(route, 400, { code: 'INVALID_REQUEST', detail: 'Files over 50 MB can be kept for at most 1 hour.' })
+      const tooLong = body.size > 150 * 1024 * 1024 ? ['24h', '7d'] : body.size > LARGE_FILE_SIZE ? ['7d'] : []
+      if (tooLong.includes(body.expiry)) {
+        return json(route, 400, { code: 'INVALID_REQUEST', detail: 'That expiry is too long for a file this size.' })
       }
       const code = CODES[this.next++ % CODES.length]
       this.shares.set(code, {

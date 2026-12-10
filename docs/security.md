@@ -15,7 +15,7 @@ How Dropcode protects files and the service, and how it was tested. Last full re
 |---|---|
 | Guessing codes | 28.6M codes; per-IP limits (10/min, 50/h); Turnstile after 3 unknown codes; one generic 404 for unknown, expired, used-up and pending codes |
 | Guessing a file's password | 5 wrong passwords per IP per 15 min; after 100 wrong passwords on one file (all IPs), every download needs Turnstile. Never a lockout, so one person typing it wrong cannot block the others |
-| Upload spam | 10 uploads per IP per hour, of which at most 3 over 50 MB; 500 MB per file; files over 50 MB live at most 1 hour; the size of the file (or of every part) is signed into its upload URL |
+| Upload spam | 10 uploads per IP per hour, of which at most 3 over 50 MB; 500 MB per file; files over 50 MB live at most 24 hours and over 150 MB at most 3 hours; the size of the file (or of every part) is signed into its upload URL |
 | Unfinished large uploads | The upload id is kept in Redis (`mpu:*`); the cleanup job aborts the upload when its window ends, and an R2 lifecycle rule aborts anything unfinished after 1 day |
 | Huge requests (memory exhaustion) | Request bodies over 32 KB are refused before they are read (`RequestSizeLimitFilter`), chunked bodies are cut off at the same size |
 | Faked client IP | `CF-Connecting-IP` is used only with `TRUST_CLOUDFLARE_HEADER=true` and must be a valid IP. `OriginSecretFilter` refuses every request without the secret `X-Origin-Verify` header that only Cloudflare adds (Transform Rule), so nobody can reach Railway's edge directly and fake it (found after the first deploy: Railway answers for the custom domain when contacted directly). `X-Forwarded-For` is ignored |

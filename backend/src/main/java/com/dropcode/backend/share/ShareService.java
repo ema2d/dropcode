@@ -70,18 +70,30 @@ class ShareService {
     }
     static final int MAX_CODE_ATTEMPTS = 5;
 
-    /** Files above 50 MB may live at most this long: big files are for moving, not for storing. */
-    static final Duration LARGE_FILE_MAX_LIFETIME = Duration.ofHours(1);
+    /**
+     * The longest a file of this size may be kept (Emad's tiers, 2026-12): up to 50 MB any option (7 days),
+     * up to 150 MB one day, above that 3 hours. Big files are for moving, not for storing.
+     */
+    static Duration maxLifetime(long size) {
+        if (size > ShareDtos.VERY_LARGE_FILE_SIZE) return Duration.ofHours(3);
+        if (size > ShareDtos.LARGE_FILE_SIZE) return Duration.ofHours(24);
+        return Duration.ofDays(7);
+    }
     /** Above this (16 MB) the file is uploaded in parts, so the browser never holds it whole. */
     static final long MULTIPART_THRESHOLD = 16L * 1024 * 1024;
     /** Every part but the last has exactly this size (R2 needs equal parts of at least 5 MB). */
     static final long PART_SIZE = 8L * 1024 * 1024;
     /**
-     * A 500 MB upload on a slow connection (~5 Mbit/s) takes about 15 minutes, on a very slow one over an
-     * hour: part URLs stay valid 2 hours, and the code stays reserved a little longer than that.
+     * How long the part URLs of a large upload stay valid: 2 hours, and 4 hours above 100 MB, so even a
+     * 500 MB upload on a very slow connection finishes. The code stays reserved 30 minutes longer.
      */
-    static final Duration MULTIPART_URL_TTL = Duration.ofHours(2);
-    static final Duration MULTIPART_PENDING_TTL = Duration.ofMinutes(150);
+    static Duration uploadWindow(long size) {
+        return size > 100L * 1024 * 1024 ? Duration.ofHours(4) : Duration.ofHours(2);
+    }
+
+    static Duration multipartPendingTtl(long size) {
+        return uploadWindow(size).plusMinutes(30);
+    }
     /** How long the cleanup job remembers an unfinished multipart upload so it can abort it. */
     static final Duration MULTIPART_RECORD_TTL = Duration.ofDays(2);
 
@@ -113,13 +125,13 @@ class ShareService {
             throw ShareErrors.badRequest("downloads must be between " + MIN_DOWNLOADS + " and " + MAX_DOWNLOADS);
         }
         ShareExpiry expiry = ShareExpiry.fromLabel(request.expiry());
-        if (request.size() > ShareDtos.LARGE_FILE_SIZE && expiry.duration().compareTo(LARGE_FILE_MAX_LIFETIME) > 0) {
-            throw ShareErrors.badRequest("Files over 50 MB can be kept for at most 1 hour.");
+        if (expiry.duration().compareTo(maxLifetime(request.size())) > 0) {
+            throw ShareErrors.badRequest("Files over 150 MB can be kept for at most 3 hours, files over 50 MB for at most 24 hours.");
         }
         String authHash = validateKeys(request);
 
         boolean multipart = request.size() > MULTIPART_THRESHOLD;
-        Duration pendingTtl = multipart ? MULTIPART_PENDING_TTL : PENDING_TTL;
+        Duration pendingTtl = multipart ? multipartPendingTtl(request.size()) : PENDING_TTL;
         String objectKey = "objects/" + UUID.randomUUID();
         String ownerToken = OwnerTokens.newToken();
         Instant uploadDeadline = now().plus(pendingTtl);
@@ -153,10 +165,10 @@ class ShareService {
         List<UploadPart> parts = new ArrayList<>(count);
         for (int number = 1; number <= count; number++) {
             long partBytes = number < count ? PART_SIZE : size - PART_SIZE * (count - 1);
-            PresignedUpload part = storage.presignUploadPart(objectKey, uploadId, number, partBytes, MULTIPART_URL_TTL);
+            PresignedUpload part = storage.presignUploadPart(objectKey, uploadId, number, partBytes, uploadWindow(size));
             parts.add(new UploadPart(number, part.url(), part.headers()));
         }
-        return new UploadTarget(null, Map.of(), now().plus(MULTIPART_URL_TTL), PART_SIZE, parts);
+        return new UploadTarget(null, Map.of(), now().plus(uploadWindow(size)), PART_SIZE, parts);
     }
 
     static int partCount(long size) {

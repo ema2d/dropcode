@@ -3,7 +3,7 @@
 Send a file from one device to another with a **5-character code**. Upload on your laptop, type `K7M2Q` on your phone, download. Files are **encrypted in the browser** before they leave the device, and they **never pass through the API server**.
 
 - Codes use 31 unambiguous characters (no `0/O/1/I/L`), so they're easy to read aloud: ~28.6 M combinations.
-- Choose 1 to 30 downloads and 15 min (default) / 1 h / 24 h / 7 days expiry. Max 500 MB; files over 50 MB are kept for 1 hour at most. Large files are encrypted and uploaded in 8 MB parts.
+- Choose 1 to 30 downloads and 15 min (default) / 1 h / 3 h / 24 h / 7 days expiry. Max 500 MB; files over 50 MB are kept for 24 hours at most, over 150 MB for 3 hours. Large files are encrypted and uploaded in 8 MB parts.
 - Optional password → end-to-end encryption (the server can't decrypt).
 - Arabic (RTL) and English, installable PWA, Android "Share to Dropcode".
 
