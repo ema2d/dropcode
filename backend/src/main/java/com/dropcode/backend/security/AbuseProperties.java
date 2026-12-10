@@ -19,6 +19,10 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  *                              could fake their IP.
  * @param turnstileSecretKey    Cloudflare Turnstile secret. The default is Cloudflare's public
  *                              "always passes" test key — set the real one in production.
+ * @param originSecret          value Cloudflare adds to every request as {@code X-Origin-Verify}
+ *                              (a Transform Rule). When set, requests without it are refused, so
+ *                              nobody can reach the API around Cloudflare and fake
+ *                              {@code CF-Connecting-IP}. Empty = check off (local development).
  */
 @ConfigurationProperties(prefix = "dropcode.abuse")
 public record AbuseProperties(
@@ -35,7 +39,8 @@ public record AbuseProperties(
         @DefaultValue("20") int reportAlertsPerHour,
         @DefaultValue("5") int eventsPerHour,
         @DefaultValue("false") boolean trustCloudflareHeader,
-        @DefaultValue(AbuseProperties.TURNSTILE_TEST_SECRET) String turnstileSecretKey) {
+        @DefaultValue(AbuseProperties.TURNSTILE_TEST_SECRET) String turnstileSecretKey,
+        @DefaultValue("") String originSecret) {
 
     /** Cloudflare's documented test secret: every token passes. Never use in production. */
     public static final String TURNSTILE_TEST_SECRET = "1x0000000000000000000000000000000AA";

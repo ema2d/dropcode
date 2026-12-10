@@ -44,6 +44,12 @@ class ProductionConfigCheck {
             problems.add("TRUST_CLOUDFLARE_HEADER is false. Behind Railway's proxy every visitor would share one IP "
                     + "and one rate limit. Put the API behind Cloudflare and set it to true.");
         }
+        if (abuse.trustCloudflareHeader()
+                && (abuse.originSecret() == null || abuse.originSecret().length() < OriginSecretFilter.MIN_SECRET_LENGTH)) {
+            problems.add("ORIGIN_SECRET is missing or shorter than " + OriginSecretFilter.MIN_SECRET_LENGTH
+                    + " characters. Without it anyone can reach the API around Cloudflare and fake their IP. "
+                    + "Generate one with: openssl rand -hex 32, set it here and in the Cloudflare Transform Rule.");
+        }
         if (adminToken != null && !adminToken.isBlank() && adminToken.length() < AdminAuth.MIN_TOKEN_LENGTH) {
             problems.add("ADMIN_TOKEN is shorter than " + AdminAuth.MIN_TOKEN_LENGTH
                     + " characters. Generate one with: openssl rand -hex 32");
