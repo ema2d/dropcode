@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react'
+import { FileName } from './FileName'
 import { useI18n } from '../i18n/I18nProvider'
 import { ApiError, api, type ShareInfo } from '../lib/api'
 import { fromBase64 } from '../lib/base64'
@@ -189,7 +190,7 @@ export function DownloadPage({ initialCode }: { initialCode?: string }) {
         <div className="animate-rise flex flex-col items-center rounded-3xl border border-line bg-card px-6 py-8 text-center">
           <DoneArt />
           <p className="mt-4 font-bold">{t('downloaded')}</p>
-          <p className="mt-1 max-w-full truncate text-sm text-muted" dir="auto">{phase.name}</p>
+          <p className="mt-1 flex max-w-full justify-center text-sm text-muted"><FileName name={phase.name} /></p>
           <div className="mt-4"><ReportLink code={phase.code} /></div>
         </div>
       )}

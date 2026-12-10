@@ -1,5 +1,4 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import { downloadsText } from '../i18n/counts'
 import { useI18n } from '../i18n/I18nProvider'
 import type { Key } from '../i18n/strings'
 import { api, type CompleteShareResponse } from '../lib/api'
@@ -9,13 +8,17 @@ import { deriveFromPassword, encryptMeta, generateFileKey, randomSalt } from '..
 import { LARGE_FILE_BYTES, MAX_FILE_BYTES, formatBytes } from '../lib/format'
 import { uploadEncrypted } from '../lib/transfer'
 import { addMyFile } from '../lib/my-files'
-import { ClockIcon, CloseIcon, EyeIcon, EyeOffIcon, FileIcon, LockIcon, RepeatIcon, UnlockIcon } from './icons'
+import { toWesternDigits } from '../lib/text'
+import { ClockIcon, CloseIcon, EyeIcon, EyeOffIcon, FileIcon, LockIcon, MinusIcon, PlusIcon, RepeatIcon, UnlockIcon } from './icons'
+import { FileName } from './FileName'
 import { HeroCircle } from './HeroCircle'
 import { ShareResult } from './ShareResult'
 import { Alert, PrimaryButton } from './ui'
 import { useCaptcha } from './useCaptcha'
 
-const DOWNLOAD_OPTIONS = [1, 3, 5, 10, 30] as const
+/** Same range the server accepts. */
+export const MIN_DOWNLOADS = 1
+export const MAX_DOWNLOADS = 30
 const EXPIRY_OPTIONS: ReadonlyArray<{ value: string; label: Key; large: boolean }> = [
   { value: '15m', label: 'expiry15m', large: true },
   { value: '1h', label: 'expiry1h', large: true },
@@ -136,7 +139,7 @@ export function UploadPage({ sharedFile }: { sharedFile: File | null }) {
             <FileIcon size={22} />
           </span>
           <span className="min-w-0 flex-1">
-            <span className="block truncate font-medium" dir="auto">{file.name}</span>
+            <FileName name={file.name} className="font-medium" />
             <span className="block text-sm text-muted"><bdi dir="ltr">{formatBytes(file.size, locale)}</bdi></span>
           </span>
           <button
@@ -165,22 +168,7 @@ export function UploadPage({ sharedFile }: { sharedFile: File | null }) {
       {file && (
         <div className="animate-rise space-y-4">
         <div className="flex flex-wrap justify-center gap-2">
-          <label className={chip}>
-            <RepeatIcon size={16} className="text-muted" />
-            <select
-              aria-label={t('downloads')}
-              value={downloads}
-              disabled={working}
-              onChange={(e) => setDownloads(Number(e.target.value))}
-              className="cursor-pointer appearance-none bg-transparent pe-1 outline-none"
-            >
-              {DOWNLOAD_OPTIONS.map((n) => (
-                <option key={n} value={n}>
-                  {downloadsText(t, locale, n, 'option')}
-                </option>
-              ))}
-            </select>
-          </label>
+          <DownloadsCounter value={downloads} onChange={setDownloads} disabled={working} />
           <label className={chip}>
             <ClockIcon size={16} className="text-muted" />
             <select
@@ -250,5 +238,58 @@ export function UploadPage({ sharedFile }: { sharedFile: File | null }) {
       {error && <Alert>{error}</Alert>}
 
     </section>
+  )
+}
+
+/**
+ * How many times the file may be downloaded: − and + buttons, or type a number. Arabic digits
+ * (٣) are accepted and shown as 3; anything outside 1–30 snaps back into range when you leave the field.
+ */
+function DownloadsCounter({ value, onChange, disabled }: { value: number; onChange: (n: number) => void; disabled: boolean }) {
+  const { t } = useI18n()
+  const [text, setText] = useState(String(value))
+  useEffect(() => setText(String(value)), [value])
+
+  const clamp = (n: number) => Math.min(MAX_DOWNLOADS, Math.max(MIN_DOWNLOADS, n))
+  const step = 'grid size-8 place-items-center rounded-full text-muted hover:bg-sunk hover:text-ink disabled:opacity-35 disabled:hover:bg-transparent'
+
+  function commit() {
+    const n = clamp(text === '' ? value : Number(text))
+    onChange(n)
+    setText(String(n))
+  }
+
+  return (
+    <div role="group" aria-label={t('downloads')} className={`${chip} gap-1 pe-1`}>
+      <RepeatIcon size={16} className="text-muted" />
+      <span className="pe-1">{t('downloadsShort')}</span>
+      <button type="button" className={step} aria-label={t('downloadsFewer')} disabled={disabled || value <= MIN_DOWNLOADS} onClick={() => onChange(clamp(value - 1))}>
+        <MinusIcon size={15} />
+      </button>
+      <input
+        type="text"
+        inputMode="numeric"
+        dir="ltr"
+        aria-label={t('downloads')}
+        value={text}
+        disabled={disabled}
+        onChange={(e) => {
+          const digits = toWesternDigits(e.target.value).slice(0, 2)
+          setText(digits)
+          const n = Number(digits)
+          if (digits !== '' && n >= MIN_DOWNLOADS && n <= MAX_DOWNLOADS) onChange(n)
+        }}
+        onBlur={commit}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') commit()
+          if (e.key === 'ArrowUp') { e.preventDefault(); onChange(clamp(value + 1)) }
+          if (e.key === 'ArrowDown') { e.preventDefault(); onChange(clamp(value - 1)) }
+        }}
+        className="w-8 bg-transparent text-center font-semibold tabular-nums outline-none"
+      />
+      <button type="button" className={step} aria-label={t('downloadsMore')} disabled={disabled || value >= MAX_DOWNLOADS} onClick={() => onChange(clamp(value + 1))}>
+        <PlusIcon size={15} />
+      </button>
+    </div>
   )
 }

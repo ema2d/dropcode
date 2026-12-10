@@ -34,7 +34,7 @@ describe('My files', () => {
 
     renderList()
 
-    expect(screen.getByText('report.pdf')).toBeInTheDocument()
+    expect(screen.getByTitle('report.pdf')).toBeInTheDocument()
     expect(screen.getByText('ABC23')).toBeInTheDocument()
     expect(await screen.findByText('3 downloads left')).toBeInTheDocument()
     const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit]
@@ -54,7 +54,7 @@ describe('My files', () => {
 
     await user.click(screen.getByRole('button', { name: 'Delete for good?' }))
     await vi.waitFor(() => expect(loadMyFiles()).toHaveLength(0))
-    expect(screen.queryByText('report.pdf')).not.toBeInTheDocument()
+    expect(screen.queryByTitle('report.pdf')).not.toBeInTheDocument()
   })
 
   it('marks a share that is gone on the server as ended', async () => {

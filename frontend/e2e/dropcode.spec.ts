@@ -18,7 +18,7 @@ async function sendFile(page: Page, options: { password?: string; downloads?: st
     mimeType: 'text/plain',
     buffer: Buffer.from(TEXT),
   })
-  if (options.downloads) await page.getByLabel('Downloads allowed').selectOption(options.downloads)
+  if (options.downloads) await page.getByRole('textbox', { name: 'Downloads allowed' }).fill(options.downloads)
   if (options.password) {
     await page.getByRole('button', { name: 'Protect with a password' }).click()
     await page.getByLabel('Password', { exact: true }).fill(options.password)
@@ -301,4 +301,42 @@ test('opening as an installed app is counted once per device', async ({ page }) 
   await page.reload()
   await page.waitForTimeout(1000)
   expect(backend.events).toEqual(['INSTALLED'])
+})
+
+test('downloads counter: buttons, typing, Arabic digits and the 1–30 range', async ({ page }) => {
+  await page.goto('/')
+  await page.getByTestId('file-input').setInputFiles({ name: 'a.txt', mimeType: 'text/plain', buffer: Buffer.from('x') })
+  const field = page.getByRole('textbox', { name: 'Downloads allowed' })
+  const fewer = page.getByRole('button', { name: 'Fewer downloads' })
+  await expect(field).toHaveValue('1')
+  await expect(fewer).toBeDisabled()
+
+  await page.getByRole('button', { name: 'More downloads' }).click()
+  await expect(field).toHaveValue('2')
+
+  // Arabic digits are kept as 0-9
+  await field.fill('١٢')
+  await expect(field).toHaveValue('12')
+
+  // out of range snaps back when leaving the field
+  await field.fill('99')
+  await field.blur()
+  await expect(field).toHaveValue('30')
+  await expect(page.getByRole('button', { name: 'More downloads' })).toBeDisabled()
+  await field.fill('0')
+  await field.blur()
+  await expect(field).toHaveValue('1')
+})
+
+test('My files keeps the extension of a long name visible', async ({ page }) => {
+  await page.goto('/')
+  const long = 'a really long file name that goes on and on and would never fit on a phone screen at all.pdf'
+  await page.getByTestId('file-input').setInputFiles({ name: long, mimeType: 'application/pdf', buffer: Buffer.from('x') })
+  await page.getByRole('button', { name: 'Share file', exact: true }).click()
+  await expect(page.getByTestId('share-code')).toBeVisible()
+  const row = page.locator('#my-files li').first()
+  await expect(row.getByTitle(long)).toBeVisible()
+  await expect(row.getByText('.pdf', { exact: true })).toBeVisible()
+  // nothing spills out sideways
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
 })

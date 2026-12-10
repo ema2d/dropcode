@@ -10,7 +10,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalInt;
-import java.util.Set;
 import java.util.UUID;
 
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -47,7 +46,9 @@ class ShareService {
 
     private static final Logger log = LoggerFactory.getLogger(ShareService.class);
 
-    static final Set<Integer> ALLOWED_DOWNLOADS = Set.of(1, 3, 5, 10, 30);
+    /** The uploader picks any number of downloads in this range (a counter in the UI). */
+    static final int MIN_DOWNLOADS = 1;
+    static final int MAX_DOWNLOADS = 30;
     static final Duration PENDING_TTL = Duration.ofMinutes(15);
     static final Duration UPLOAD_URL_TTL = Duration.ofMinutes(10);
     static final Duration DOWNLOAD_URL_TTL = Duration.ofSeconds(60);
@@ -91,8 +92,8 @@ class ShareService {
 
     CreateShareResponse create(CreateShareRequest request) {
         int downloads = request.downloads() == null ? 1 : request.downloads();
-        if (!ALLOWED_DOWNLOADS.contains(downloads)) {
-            throw ShareErrors.badRequest("downloads must be one of 1, 3, 5, 10, 30");
+        if (downloads < MIN_DOWNLOADS || downloads > MAX_DOWNLOADS) {
+            throw ShareErrors.badRequest("downloads must be between " + MIN_DOWNLOADS + " and " + MAX_DOWNLOADS);
         }
         ShareExpiry expiry = ShareExpiry.fromLabel(request.expiry());
         if (request.size() > ShareDtos.LARGE_FILE_SIZE && expiry.duration().compareTo(LARGE_FILE_MAX_LIFETIME) > 0) {
