@@ -1,0 +1,5 @@
+# Everything public may be indexed. Share links (/ABC23) carry their own "noindex", so private codes never show up in search.
+User-agent: *
+Allow: /
+
+Sitemap: https://dropcode.fyi/sitemap.xml

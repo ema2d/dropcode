@@ -28,13 +28,56 @@
   --ease-out-soft: cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
+/*
+ * Dark mode: the same warm identity at night. Follows the device unless the visitor picks a theme
+ * with the header button (stored as data-theme on <html>). Contrast kept like the light theme:
+ * text 4.5:1 or more, field borders 3:1. The terracotta accent stays the same.
+ */
+@layer base {
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --color-paper: #16130f;
+    --color-card: #1f1b16;
+    --color-sunk: #2a251f;
+    --color-ink: #f2ede4;
+    --color-ink-soft: #ddd5c8;
+    --color-muted: #a99f91;
+    --color-line: #3a342c;
+    --color-dash: #4d453a;
+    --color-field: #7d7367;
+    --color-accent-soft: #4a2a1b;
+    --color-ok: #5fcf95;
+    --color-bad: #ff8a75;
+    --color-bad-soft: #3d1d17;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      color-scheme: dark;
+      --color-paper: #16130f;
+      --color-card: #1f1b16;
+      --color-sunk: #2a251f;
+      --color-ink: #f2ede4;
+      --color-ink-soft: #ddd5c8;
+      --color-muted: #a99f91;
+      --color-line: #3a342c;
+      --color-dash: #4d453a;
+      --color-field: #7d7367;
+      --color-accent-soft: #4a2a1b;
+      --color-ok: #5fcf95;
+      --color-bad: #ff8a75;
+      --color-bad-soft: #3d1d17;
+    }
+  }
+}
+
 html {
   /*
    * The whole interface is sized in rem, so the root size scales it: 16px on phones and tablets,
-   * growing smoothly on bigger screens (about 18px on a MacBook, 20px on Full HD, 24px on 2K and up).
+   * growing smoothly on bigger screens (about 18px on a MacBook, 20px on Full HD, 24px on 2K, up to
+   * 32px on a 4K screen or TV running at full resolution, so the tool is not lost in the middle).
    * Percentages keep the reader's own browser text size setting in charge.
    */
-  font-size: clamp(100%, 55% + 0.6vw, 150%);
+  font-size: clamp(100%, 55% + 0.6vw, 200%);
   scroll-behavior: smooth;
   background: var(--color-paper);
   color: var(--color-ink);

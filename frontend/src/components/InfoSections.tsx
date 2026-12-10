@@ -14,6 +14,15 @@ const STEPS: ReadonlyArray<{ icon: ReactNode; title: Key; text: Key }> = [
 ]
 
 /** Below the fold: what Dropcode is good for, then how to use it, then a short footer. */
+/** Plain questions people search for ("how do I send a file from my phone to my computer"), answered on the page. */
+const FAQ = [
+  ['faq1Q', 'faq1A'],
+  ['faq2Q', 'faq2A'],
+  ['faq3Q', 'faq3A'],
+  ['faq4Q', 'faq4A'],
+  ['faq5Q', 'faq5A'],
+] as const
+
 export function InfoSections() {
   const { t, locale } = useI18n()
   return (
@@ -43,6 +52,23 @@ export function InfoSections() {
               </li>
             ))}
           </ol>
+        </div>
+      </section>
+
+      <section aria-labelledby="faq-title" className="border-t border-line">
+        <div className="mx-auto max-w-6xl px-5 py-20 md:px-10 md:py-24">
+          <h2 id="faq-title" className="text-3xl font-bold md:text-4xl">{t('faqTitle')}</h2>
+          <div className="mt-10 grid gap-3 md:grid-cols-2">
+            {FAQ.map(([q, a]) => (
+              <details key={q} className="group rounded-3xl border border-line bg-paper p-5 open:pb-6">
+                <summary className="flex cursor-pointer list-none items-center justify-between gap-4 font-bold">
+                  {t(q)}
+                  <span aria-hidden className="text-xl text-muted transition-transform group-open:rotate-45">+</span>
+                </summary>
+                <p className="mt-3 leading-relaxed text-muted">{t(a)}</p>
+              </details>
+            ))}
+          </div>
         </div>
       </section>
 

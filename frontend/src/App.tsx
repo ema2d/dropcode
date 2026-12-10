@@ -12,6 +12,7 @@ import { legalTexts } from './legal/content'
 import { api } from './lib/api'
 import { countInstallOnce } from './lib/install'
 import { pageFromPath, type Page } from './lib/route'
+import { setPageMeta } from './lib/seo'
 import { codeFromPath } from './lib/share-code'
 import { takeSharedFile } from './lib/shared-file'
 
@@ -34,7 +35,7 @@ function SubPage({ page }: { page: Page }) {
   const title = page === 'report' ? t('reportTitle') : legalTexts[page][lang].title
 
   useEffect(() => {
-    document.title = `${title} · Dropcode`
+    setPageMeta({ title: `${title} · Dropcode` })
   }, [title])
 
   return (
@@ -58,6 +59,11 @@ function Home() {
   const [deepLinkCode] = useState(() => codeFromPath(window.location.pathname) ?? undefined)
   const [mode, setMode] = useState<Mode>(deepLinkCode ? 'receive' : 'send')
   const [sharedFile, setSharedFile] = useState<File | null>(null)
+
+  // Search title and text follow the language; a share link (/ABC23) is never indexed
+  useEffect(() => {
+    setPageMeta({ title: t('seoTitle'), description: t('seoDescription'), noindex: Boolean(deepLinkCode) })
+  }, [t, deepLinkCode])
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search)

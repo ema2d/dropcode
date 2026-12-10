@@ -2,7 +2,8 @@ import { useI18n } from '../i18n/I18nProvider'
 import { X_HANDLE, X_URL } from '../lib/contact'
 import { useMyFiles } from '../lib/my-files'
 import { PAGE_PATHS } from '../lib/route'
-import { ShieldIcon, XLogoIcon } from './icons'
+import { useTheme } from '../lib/theme'
+import { MoonIcon, ShieldIcon, SunIcon, XLogoIcon } from './icons'
 import { Logo } from './Logo'
 
 const navLink = 'h-10 items-center rounded-full px-3 text-sm font-medium text-muted hover:bg-card hover:text-ink md:text-base'
@@ -11,6 +12,7 @@ const navLink = 'h-10 items-center rounded-full px-3 text-sm font-medium text-mu
 export function SiteHeader({ home }: { home: boolean }) {
   const { t, locale, toggleLang } = useI18n()
   const myFiles = useMyFiles()
+  const { theme, toggle: toggleTheme } = useTheme()
   const base = home ? '' : '/'
   return (
     // Full width: the logo sits in one corner of the screen and the links in the other
@@ -33,6 +35,14 @@ export function SiteHeader({ home }: { home: boolean }) {
         </a>
         <button type="button" onClick={toggleLang} aria-label={t('switchLanguageLabel')} className={`flex ${navLink}`}>
           {t('switchLanguage')}
+        </button>
+        <button
+          type="button"
+          onClick={toggleTheme}
+          aria-label={theme === 'dark' ? t('lightMode') : t('darkMode')}
+          className="grid size-10 place-items-center rounded-full text-muted hover:bg-card hover:text-ink"
+        >
+          {theme === 'dark' ? <SunIcon size={19} /> : <MoonIcon size={18} />}
         </button>
       </nav>
     </header>
