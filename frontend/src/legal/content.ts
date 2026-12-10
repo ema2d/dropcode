@@ -6,7 +6,7 @@ export type LegalSection = { title: string; body: string[] }
 export type LegalText = { title: string; updated: string; intro: string; sections: LegalSection[] }
 
 /** Shown as "Last updated". Change it whenever the text changes. */
-const UPDATED = '2026-12-09'
+const UPDATED = '2026-12-10'
 
 /* ------------------------------------------------------------------ Terms of use */
 
@@ -79,7 +79,10 @@ const privacyAr: LegalText = {
     },
     {
       title: 'ما البيانات التي نجمعها؟',
-      body: ['لا نطلب اسمًا أو بريدًا إلكترونيًا. ونسجّل لكل عملية رفع أو تنزيل أو حذف أو بلاغ: وقتها، وعنوان IP، والدولة التقريبية، ونوع الجهاز والمتصفح، إضافة إلى حجم الملف ومدته وعدد تنزيلاته.'],
+      body: [
+        'لا نطلب اسمًا أو بريدًا إلكترونيًا. ونسجّل لكل عملية رفع أو تنزيل أو حذف أو بلاغ: وقتها، وعنوان IP، والدولة التقريبية، ونوع الجهاز والمتصفح، إضافة إلى حجم الملف ومدته وعدد تنزيلاته.',
+        'ونستخدم إحصاءات زيارات مجمّعة لا تعتمد على ملفات تعريف الارتباط ولا تتعرّف على هويتك، مثل عدد الزيارات والصفحات ومصدر الزيارة ونوع الجهاز، لنعرف كيف يُستخدم الموقع ونحسّنه.',
+      ],
     },
     {
       title: 'لماذا نجمعها، وكم نحتفظ بها؟',
@@ -107,7 +110,10 @@ const privacyEn: LegalText = {
     },
     {
       title: 'What data do we collect?',
-      body: ['We never ask for your name or e-mail. For every upload, download, deletion or report we record the time, the IP address, the approximate country and the device and browser type, together with the file\'s size, period and number of downloads.'],
+      body: [
+        'We never ask for your name or e-mail. For every upload, download, deletion or report we record the time, the IP address, the approximate country and the device and browser type, together with the file\'s size, period and number of downloads.',
+        'We also use aggregated visit statistics that use no cookies and do not identify you, such as the number of visits, pages, where visits come from and the device type, to understand how the site is used and improve it.',
+      ],
     },
     {
       title: 'Why, and for how long?',
